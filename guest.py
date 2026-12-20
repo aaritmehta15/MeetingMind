@@ -9,6 +9,7 @@ from sqlalchemy import Column, Integer, String
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
+from agent import Step
 from database import Base, SessionLocal
 from minutes import Request, run_minutes
 
@@ -61,7 +62,7 @@ def infer(provider, system, message, schema):
             messages=[{"role": "system", "content": system},
                       {"role": "user", "content": message}],
             response_format={"type": "json_object"},
-            max_tokens=1600,
+            max_tokens=768 if schema is Step else 1600,
             temperature=0,
         )
     return schema.model_validate_json(response.choices[0].message.content)
@@ -79,7 +80,7 @@ def guest_minutes(payload: Trial):
     except HTTPException:
         raise
     except RateLimitError:
-        raise HTTPException(429, "The AI provider is busy. Retry shortly.")
+        raise HTTPException(429, "Groq reached its limit. Try again later or use the demo library's search and direct tools.")
     except Exception:
         raise HTTPException(502, "Could not finish the trial. Try a shorter passage.")
 
@@ -139,10 +140,25 @@ def guest_agent(payload: AgentQuestion):
     if not set(payload.enabled_tools) <= PUBLIC_TOOLS:
         raise HTTPException(422, "Unknown tool.")
     reserve("text")
+    first_call = True
+
+    def agent_infer(provider, system, message, schema):
+        nonlocal first_call
+        try:
+            result = infer(provider, system, message, schema)
+            first_call = False
+            return result
+        except RateLimitError:
+            if first_call:
+                raise
+            return Step(tool="finish", answer=(
+                "Groq reached its limit before it could summarize. "
+                "Expand the tool result below to inspect the evidence."))
+
     try:
         return run_agent_with_steps(payload.transcript, payload.question, "groq",
-                                    payload.enabled_tools, infer=infer, max_steps=2)
+                                    payload.enabled_tools, infer=agent_infer, max_steps=2)
     except RateLimitError:
-        raise HTTPException(429, "The AI provider is busy. Retry shortly.")
+        raise HTTPException(429, "Groq reached its limit. Try again later or use the demo library's search and direct tools.")
     except Exception:
         raise HTTPException(502, "The agent could not finish. Try a narrower question.")

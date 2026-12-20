@@ -120,6 +120,10 @@ try {
   await p.locator('.match').nth(1).waitFor();
   await p.setViewportSize({ width: 390, height: 844 });
   await shot('compare');
+  assert(!requests.includes('guest/minutes'));
+  await click('Ask live AI about matches');
+  await p.getByText('Check the bench evidence').waitFor();
+  await p.getByRole('button', { name: /Bench testing .* Line/ }).waitFor();
   await click('All demos');
   await p.getByLabel('Choose a sample meeting').selectOption('case-07');
   await click('Tasks, Gmail & Calendar');
@@ -130,7 +134,7 @@ try {
     .click();
   await click('Tasks 2');
   await shot('mobile-tasks');
-  assert(!requests.includes('guest/minutes'));
+  assert.equal(requests.filter((r) => r === 'guest/minutes').length, 1);
   assert(!requests.includes('guest/agent'));
   await click('Demo library');
   await click('AI agent');
@@ -150,7 +154,7 @@ try {
   await click('Ask live AI');
   await click('View line 1');
   await p.locator('#line-1.highlight').waitFor();
-  assert.equal(requests.filter((r) => r === 'guest/minutes').length, 2);
+  assert.equal(requests.filter((r) => r === 'guest/minutes').length, 3);
   await click('Tasks 1');
   await click('Complete task');
   p.once('dialog', (d) => d.accept());

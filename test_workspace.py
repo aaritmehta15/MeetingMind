@@ -170,6 +170,21 @@ class GuestTest(unittest.TestCase):
             self.assertEqual(client.post("/api/guest/minutes", json={"transcript":TEXT}).status_code,429)
             self.assertEqual(infer.call_count, 2)
 
+    def test_demo_agent_preserves_observation_when_throttled(self):
+        from agent import Step
+        import httpx
+        error = guest.RateLimitError("limited", response=httpx.Response(
+            429, request=httpx.Request("POST", "https://example.org")), body=None)
+        args = {"transcript":TEXT, "question":"9+6", "enabled_tools":["calculator"]}
+        with TestClient(app) as client, patch("guest.infer", side_effect=[
+                Step(tool="calculator", args={"expression":"9+6"}), error, error]) as infer:
+            url = "/api/guest/agent"
+            data = client.post(url, json=args).json()
+            self.assertIn("limit", data["answer"])
+            self.assertIn("15", data["steps"][0]["tool_result"])
+            self.assertEqual(client.post(url, json=args).status_code,429)
+            self.assertEqual(infer.call_count, 3)
+
     def test_parallel_limit(self):
         def attempt(_):
             try:

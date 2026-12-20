@@ -38,7 +38,17 @@ def verify(folder):
             return Step(tool="speaker_stats")
         if schema is minutes.Review:
             return minutes.Review(keep=[0])
-        asking = bool(json.loads(message)["question"])
+        request = json.loads(message)
+        asking = bool(request["question"])
+        if asking and request["question"].startswith("How did the balancing"):
+            lines = request["lines"]
+            assert all(any(topic in line for line in lines.values())
+                       for topic in ("Architecture", "Bench testing"))
+            index, quote = next((key, value) for key, value in lines.items() if "Bench testing" in value)
+            return minutes.Draft(items=[{
+                "kind": "answer", "text": "Check the bench evidence",
+                "line": int(index), "quote": quote[:90],
+            }])
         return minutes.Draft(items=[{
             "kind": "answer" if asking else "action",
             "text": "Friday" if asking else "Send the report",

@@ -52,12 +52,21 @@ def run_agent_with_steps(
     steps = []
     seen = set()
     final_answer = "No supported answer found. Try enabling search or narrowing the question."
-    prompt = POLICY + json.dumps([tool.schema() for tool in tools.values()])
+    if max_steps == 2:
+        # Single-tool trials only need the allowed names and argument types.
+        schemas = {name: {key: spec.get("type", "string")
+                          for key, spec in tool.parameters.items()}
+                   for name, tool in tools.items()}
+    else:
+        schemas = [tool.schema() for tool in tools.values()]
+    prompt = POLICY + "\nAllowed tools: " + json.dumps(schemas)
     for turn in range(max_steps if tools else 0):
         payload = json.dumps({"question": question, "observations": steps}, ensure_ascii=False)
-        instruction = (" Now finish using the observations. Return tool finish and answer."
-                       if turn == max_steps - 1 else " Call a tool to gather evidence.")
-        step = (infer or call_llm_json)(provider, prompt + instruction, payload, Step)
+        if turn == max_steps - 1:
+            instruction = POLICY + "\nNo further calls. Return tool finish and answer from the observations."
+        else:
+            instruction = prompt + ("\nCall one tool to gather evidence." if not steps else "")
+        step = (infer or call_llm_json)(provider, instruction, payload, Step)
         if step.tool == "finish":
             if step.answer.strip() and any(not s["tool_result"].startswith("Error") for s in steps):
                 final_answer = step.answer
