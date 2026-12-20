@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import Capture from './Capture';
 import { sample } from '../sample';
@@ -14,24 +14,51 @@ export default function Trial({
   analyze,
   enabled,
 }) {
+  const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [file, setFile] = useState(null);
-  function edit(value) {
-    setText(value);
-    setDirty(!!value);
+  const hasDraft = !!(title || text || file || recording);
+  useEffect(() => {
+    setDirty(hasDraft);
+    if (!hasDraft) return;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasDraft, setDirty]);
+  function submit(withAI) {
+    run(withAI ? 'Creating your recap' : 'Opening meeting', async () => {
+      await analyze(text, title, withAI);
+      setTitle('');
+      setText('');
+    });
   }
   const tooLong = text.length > 3000 || text.split(/\r\n?|\n/).length > 100;
   return (
     <>
       <div className="heading">
-        <h1>Try your own meeting</h1>
+        <h1>New meeting</h1>
         <p>
-          Paste notes, upload a short clip or record a message. Change a detail
-          and see how the recap responds.
+          Add your notes or transcribe a recording. Review the text before
+          creating your recap.
         </p>
       </div>
       <div className="columns">
         <section className="card stack">
+          <label>
+            Meeting title
+            <input
+              placeholder="Weekly project review"
+              maxLength={255}
+              disabled={!!busy}
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+              }}
+            />
+          </label>
           <div className="row spread">
             <h2>Meeting notes</h2>
             <button
@@ -42,44 +69,55 @@ export default function Trial({
                   !text ||
                   window.confirm('Replace your notes with an editable example?')
                 )
-                  edit(sample.text);
+                  setText(sample.text);
               }}
             >
-              Load editable example
+              Use sample notes
             </button>
           </div>
           <textarea
-            aria-label="Trial transcript"
+            aria-label="Transcript or notes"
             rows={10}
             placeholder={
               'Mira: Let’s launch on Tuesday.\nLeo: I’ll send the invitations by Monday.'
             }
             value={text}
             disabled={!!busy}
-            onChange={(e) => edit(e.target.value)}
+            onChange={(e) => setText(e.target.value)}
           />
           <small>
             {text.length.toLocaleString()} / 3,000 characters · 100 lines
             maximum
           </small>
-          {tooLong && <p role="alert">Shorten your notes to fit the trial.</p>}
+          {tooLong && (
+            <p role="alert">
+              Use a shorter excerpt or sign in for longer meetings.
+            </p>
+          )}
           {file && <p>Transcribe or discard the attached recording first.</p>}
           <button
             className="primary large"
             disabled={!!busy || !!file || recording || !text.trim() || tooLong}
-            onClick={() => run('Creating a live recap', () => analyze(text))}
+            onClick={() => submit(true)}
           >
             <Sparkles />
-            Generate live recap
+            Create recap
+          </button>
+          <button
+            className="outline"
+            disabled={!!busy || !!file || recording || !text.trim() || tooLong}
+            onClick={() => submit(false)}
+          >
+            Open without AI
           </button>
           <p>
             Groq processes submitted text, questions and audio. Use
-            non-sensitive content. MeetingMind keeps trial results in this tab
+            non-sensitive content. MeetingMind keeps guest meetings in this tab
             until you refresh or exit.
           </p>
         </section>
         <aside className="card stack">
-          <h2>Or try audio</h2>
+          <h2>Recording</h2>
           <Capture
             guest
             {...{
@@ -93,13 +131,14 @@ export default function Trial({
               enabled,
             }}
             busy={!!busy}
-            append={(value) => edit([text, value].filter(Boolean).join('\n'))}
+            append={(value) =>
+              setText([text, value].filter(Boolean).join('\n'))
+            }
           />
-          <h3>What to try next</h3>
+          <h3>Guest limits</h3>
           <p>
-            Ask your own question, check a cited line, add a task or edit the
-            email draft. Visitors share up to 12 recaps or questions and six
-            audio clips per day. Limits reset at midnight UTC.
+            Guests share up to 12 recaps or questions and six audio clips per
+            day. Limits reset at midnight UTC.
           </p>
         </aside>
       </div>

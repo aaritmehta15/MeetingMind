@@ -39,9 +39,7 @@ const tools = {
 const titles = {
   recap: 'Recap',
   transcript: 'Transcript',
-  rag: 'Parent-child RAG',
-  extract: 'Extraction',
-  agent: 'AI agent',
+  rag: 'Search',
   follow: 'Follow-up',
   analysis: 'Insights',
 };
@@ -76,14 +74,16 @@ export function Reply({ text }) {
   return <div className="reply" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-function Ask({ agentMode, meeting, demo, run, busy, api, provider, jump }) {
-  const [question, setQuestion] = useState(
-    agentMode
-      ? 'Who spoke the most and how many words did they contribute?'
-      : '',
-  );
+function Ask({ meeting, demo, run, busy, api, provider, jump }) {
+  const [question, setQuestion] = useState('');
   const [result, setResult] = useState(null);
-  const [advanced, setAdvanced] = useState(agentMode);
+  useEffect(() => {
+    if (result)
+      document
+        .getElementById('meeting-answer')
+        ?.scrollIntoView({ block: 'nearest' });
+  }, [result]);
+  const [advanced, setAdvanced] = useState(false);
   const [enabled, setEnabled] = useState(Object.keys(tools));
   function ask(value) {
     if (Array.isArray(value)) {
@@ -134,11 +134,44 @@ function Ask({ agentMode, meeting, demo, run, busy, api, provider, jump }) {
       </h2>
       <p>
         {demo && !advanced && meeting.id === 'sample'
-          ? 'Type a live question or choose a prepared answer below.'
+          ? 'Choose a question with a prepared answer or ask your own.'
           : advanced
-            ? 'The assistant can combine the selected tools. Check its results before sharing.'
-            : 'Get answers with transcript references. If evidence is missing, the assistant can decline to answer.'}
+            ? 'Ask about participation, dates or numbers. Expand the answer to see how it was calculated.'
+            : 'Ask about a decision, a deadline or who agreed to do what. Follow the links to check the original wording.'}
       </p>
+      {result && (
+        <section
+          id="meeting-answer"
+          className="answer stack compact"
+          aria-live="polite"
+        >
+          <strong>{result.q}</strong>
+          {result.answer && <Reply text={result.answer} />}
+          {result.items?.length === 0 && (
+            <p>I couldn’t find supporting evidence in this meeting.</p>
+          )}
+          {result.items?.map((item, i) => (
+            <div key={i}>
+              <p>{item.text}</p>
+              <button className="link" onClick={() => jump(item.line)}>
+                View line {item.line}
+                <ArrowUpRight />
+              </button>
+            </div>
+          ))}
+          {result.steps?.map((step, i) => (
+            <details key={i}>
+              <summary>{tools[step.tool_name] || 'Tool request'}</summary>
+              {Object.entries(step.tool_args || {}).map(([name, value]) => (
+                <p key={name}>
+                  {name} &middot; {String(value)}
+                </p>
+              ))}
+              <pre>{step.tool_result}</pre>
+            </details>
+          ))}
+        </section>
+      )}
       {demo && !advanced && meeting.id === 'sample' && (
         <div className="stack compact">
           {examples.map((example) => (
@@ -174,34 +207,49 @@ function Ask({ agentMode, meeting, demo, run, busy, api, provider, jump }) {
               : 'What did we decide?'
           }
         />
-        <details open={agentMode}>
-          <summary>Analysis options</summary>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={advanced}
-              onChange={(e) => setAdvanced(e.target.checked)}
-            />
-            Use analysis tools
-          </label>
-          {advanced &&
-            Object.entries(tools).map(([key, label]) => (
-              <label className="check" key={key}>
-                <input
-                  type="checkbox"
-                  checked={enabled.includes(key)}
-                  onChange={(e) =>
-                    setEnabled(
-                      e.target.checked
-                        ? [...enabled, key]
-                        : enabled.filter((k) => k !== key),
-                    )
-                  }
-                />
-                {label}
-              </label>
-            ))}
-        </details>
+
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={advanced}
+            onChange={(e) => setAdvanced(e.target.checked)}
+          />
+          Analyze participation, dates or numbers
+        </label>
+        {advanced && (
+          <>
+            <button
+              type="button"
+              className="example"
+              onClick={() =>
+                setQuestion(
+                  'Who spoke the most and how many words did they contribute?',
+                )
+              }
+            >
+              Who spoke the most?
+            </button>
+            <details>
+              <summary>Choose what the assistant can use</summary>
+              {Object.entries(tools).map(([key, label]) => (
+                <label className="check" key={key}>
+                  <input
+                    type="checkbox"
+                    checked={enabled.includes(key)}
+                    onChange={(e) =>
+                      setEnabled(
+                        e.target.checked
+                          ? [...enabled, key]
+                          : enabled.filter((k) => k !== key),
+                      )
+                    }
+                  />
+                  {label}
+                </label>
+              ))}
+            </details>
+          </>
+        )}
         <button
           className="primary"
           disabled={
@@ -212,44 +260,15 @@ function Ask({ agentMode, meeting, demo, run, busy, api, provider, jump }) {
           }
         >
           <Send />
-          {demo ? 'Ask live AI' : 'Ask'}
+          Ask
         </button>
         <small>
-          Uses {demo ? 'Groq' : provider} ·{' '}
-          {advanced
-            ? demo
-              ? 'One tool and a response'
-              : 'Tool-assisted analysis'
-            : demo && meeting.text.length > 3000
-              ? 'Closest transcript passages'
-              : 'Transcript only'}
+          {demo
+            ? 'Groq receives your question and relevant meeting details.'
+            : 'Uses ' + provider + '.'}{' '}
+          Check the source before sharing.
         </small>
       </form>
-      {result && (
-        <section className="answer stack compact" aria-live="polite">
-          <strong>{result.q}</strong>
-          {result.answer && <Reply text={result.answer} />}
-          {result.items?.length === 0 && (
-            <p>I couldn’t find supporting evidence in this meeting.</p>
-          )}
-          {result.items?.map((item, i) => (
-            <div key={i}>
-              <p>{item.text}</p>
-              <button className="link" onClick={() => jump(item.line)}>
-                View line {item.line}
-                <ArrowUpRight />
-              </button>
-            </div>
-          ))}
-          {result.steps?.map((step, i) => (
-            <details key={i}>
-              <summary>{tools[step.tool_name] || 'Tool request'}</summary>
-              <pre>{JSON.stringify(step.tool_args, null, 2)}</pre>
-              <pre>{step.tool_result}</pre>
-            </details>
-          ))}
-        </section>
-      )}
     </aside>
   );
 }
@@ -394,6 +413,23 @@ export default function Meeting(props) {
   const [filter, search] = useState('');
   const [results, setResults] = useState(null);
   const [draft, setDraft] = useState(null);
+  const [subject, setSubject] = useState(meeting.title);
+  const [manual, setManual] = useState(null);
+  function selectTask(event) {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) return;
+    const point = selection.getRangeAt(0);
+    const row = point.startContainer.parentElement?.closest('[data-line]');
+    if (
+      !row ||
+      !event.currentTarget.contains(row) ||
+      !row.contains(point.endContainer)
+    )
+      return;
+    const text = selection.toString().trim();
+    if (text)
+      setManual({ line: Number(row.dataset.line), text: text.slice(0, 500) });
+  }
   const [copied, setCopied] = useState(false);
   const [audience, setAudience] = useState('team');
   useEffect(() => {
@@ -402,15 +438,36 @@ export default function Meeting(props) {
         .getElementById('line-' + source)
         ?.scrollIntoView({ block: 'center' });
   }, [source]);
-  const items = meeting.minutes?.items || [];
+  const suggestions = meeting.minutes?.items || [];
+  const extraTasks = tasks.filter(
+    (task) =>
+      task.meeting_id === meeting.id &&
+      !suggestions.some(
+        (item) =>
+          item.kind === 'action' &&
+          task.source_line === item.line &&
+          task.original === describe(item),
+      ),
+  );
+  const items = [
+    ...suggestions,
+    ...extraTasks.map((task) => ({
+      kind: 'action',
+      line: task.source_line,
+      text: task.original,
+      task,
+    })),
+  ];
   const lines = meeting.text.split(/\r\n?|\n/);
   const linked = (item) =>
-    tasks.find(
-      (t) =>
-        t.meeting_id === meeting.id &&
-        t.source_line === item.line &&
-        t.original === describe(item),
-    );
+    item.task ||
+    (item.kind === 'action' &&
+      tasks.find(
+        (t) =>
+          t.meeting_id === meeting.id &&
+          t.source_line === item.line &&
+          t.original === describe(item),
+      ));
   function jump(number) {
     search('');
     setResults(null);
@@ -468,13 +525,13 @@ export default function Meeting(props) {
       <div className="heading">
         <button className="link" disabled={!!busy} onClick={back}>
           <ArrowLeft />
-          {demo ? 'All demos' : 'All meetings'}
+          All meetings
         </button>
         <h1>{meeting.title}</h1>
         <div className="row spread">
           <p>
             {day(meeting)} · {lines.length} lines ·{' '}
-            {items.filter((x) => x.kind === 'action').length} suggested task
+            {items.filter((x) => x.kind === 'action').length} next step
             {items.filter((x) => x.kind === 'action').length === 1 ? '' : 's'}
           </p>
           {!demo && (
@@ -537,7 +594,7 @@ export default function Meeting(props) {
         <article className="card">
           <nav className="tabs row">
             {Object.entries(titles)
-              .filter(([k]) => demo || !['extract', 'agent'].includes(k))
+
               .map(([key, title]) => (
                 <button
                   key={key}
@@ -551,8 +608,6 @@ export default function Meeting(props) {
           <div hidden={tab !== 'rag'}>
             <Explorer {...props} jump={jump} />
           </div>
-          {tab === 'extract' && demo && <Extraction {...props} jump={jump} />}
-          {tab === 'agent' && demo && <ToolBench {...props} tools={tools} />}
           {tab === 'recap' && (
             <div className="stack">
               {grouped.map(([kind, label]) => (
@@ -566,8 +621,16 @@ export default function Meeting(props) {
                         <div key={i} className="finding row spread">
                           <div className="grow">
                             <div>
-                              {describe(item)}
-                              {due(item) && <b className="due">{due(item)}</b>}
+                              {saved ? (
+                                currentText(item)
+                              ) : (
+                                <>
+                                  {describe(item)}
+                                  {due(item) && (
+                                    <b className="due">{due(item)}</b>
+                                  )}
+                                </>
+                              )}
                             </div>
                             <button
                               className="link"
@@ -620,10 +683,10 @@ export default function Meeting(props) {
                 <p>
                   {meeting.minutes
                     ? 'No findings passed review. Check the transcript or try again.'
-                    : 'Your transcript is saved. Create a recap to find decisions, next steps and unresolved questions.'}
+                    : 'Create a recap for decisions and next steps, or select text in the transcript to add a task.'}
                 </p>
               )}
-              {!demo && (
+              {(!demo || (!meeting.query && meeting.id !== 'sample')) && (
                 <div className="row">
                   <button
                     className={items.length ? 'outline' : 'primary'}
@@ -638,20 +701,30 @@ export default function Meeting(props) {
                         run('Checking transcript', async () => {
                           await generate(meeting.id);
                           setDraft(null);
+                          setAudience('team');
                         });
                     }}
                   >
                     <Sparkles />
                     {meeting.minutes ? 'Regenerate' : 'Create recap'}
                   </button>
-                  <small>Uses {provider}. Review quotes before sharing.</small>
+                  <small>
+                    Uses {demo ? 'Groq' : provider}. Review quotes before
+                    sharing.
+                  </small>
                 </div>
               )}
               {!!items.length && (
                 <button className="primary" onClick={() => setTab('follow')}>
                   <Mail />
-                  Draft follow-up in Gmail
+                  Draft follow-up email
                 </button>
+              )}
+              {demo && (
+                <details className="extra">
+                  <summary>Summarize part of this meeting</summary>
+                  <Extraction {...props} jump={jump} />
+                </details>
               )}
             </div>
           )}
@@ -712,26 +785,80 @@ export default function Meeting(props) {
                   </button>
                 </>
               ) : (
-                <div className="lines">
-                  {!meeting.text
-                    .toLowerCase()
-                    .includes(filter.toLowerCase()) && (
-                    <p>No matching lines.</p>
-                  )}
-                  {lines.map(
-                    (text, i) =>
-                      text.toLowerCase().includes(filter.toLowerCase()) && (
-                        <div
-                          className={line === i + 1 ? 'highlight' : ''}
-                          key={i}
-                          id={'line-' + (i + 1)}
+                <>
+                  <small>
+                    Select a phrase within one line to create a linked task.
+                  </small>
+                  {manual && (
+                    <form
+                      className="stack compact capture"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const description = manual.text.trim();
+                        if (!description) return;
+                        run('Adding task', async () => {
+                          await changeTask({
+                            description,
+                            meeting_id: meeting.id,
+                            source_line: manual.line,
+                            done: 0,
+                          });
+                          setManual(null);
+                        });
+                      }}
+                    >
+                      <label>
+                        Task from line {manual.line}
+                        <input
+                          maxLength={500}
+                          required
+                          value={manual.text}
+                          onChange={(e) =>
+                            setManual({ ...manual, text: e.target.value })
+                          }
+                        />
+                      </label>
+                      <div className="row">
+                        <button className="primary" disabled={!!busy}>
+                          Add task
+                        </button>
+                        <button
+                          type="button"
+                          className="outline"
+                          onClick={() => setManual(null)}
                         >
-                          <b>{i + 1}</b>
-                          {text}
-                        </div>
-                      ),
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
                   )}
-                </div>
+                  <div
+                    className="lines"
+                    onMouseUp={selectTask}
+                    onTouchEnd={selectTask}
+                    onKeyUp={selectTask}
+                  >
+                    {!meeting.text
+                      .toLowerCase()
+                      .includes(filter.toLowerCase()) && (
+                      <p>No matching lines.</p>
+                    )}
+                    {lines.map(
+                      (text, i) =>
+                        text.toLowerCase().includes(filter.toLowerCase()) && (
+                          <div
+                            className={line === i + 1 ? 'highlight' : ''}
+                            key={i}
+                            data-line={i + 1}
+                            id={'line-' + (i + 1)}
+                          >
+                            <b>{i + 1}</b>
+                            {text}
+                          </div>
+                        ),
+                    )}
+                  </div>
+                </>
               )}
               <div className="row">
                 <a
@@ -761,6 +888,14 @@ export default function Meeting(props) {
               <div className="stack">
                 <h2>Review your email</h2>
                 <label>
+                  Subject
+                  <input
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    maxLength={255}
+                  />
+                </label>
+                <label>
                   Include
                   <select
                     value={audience}
@@ -776,8 +911,14 @@ export default function Meeting(props) {
                     }}
                   >
                     <option value="team">Full recap</option>
-                    <option value="tasks">Next steps only</option>
-                    <option value="brief">Highlights and decisions</option>
+                    {items.some((i) => i.kind === 'action') && (
+                      <option value="tasks">Next steps only</option>
+                    )}
+                    {items.some((i) =>
+                      ['summary', 'decision', 'question'].includes(i.kind),
+                    ) && (
+                      <option value="brief">Highlights and decisions</option>
+                    )}
                   </select>
                 </label>
                 <textarea
@@ -811,7 +952,7 @@ export default function Meeting(props) {
                     className="outline"
                     href={
                       'https://mail.google.com/mail/?view=cm&fs=1&su=' +
-                      encodeURIComponent(meeting.title) +
+                      encodeURIComponent(subject) +
                       '&body=' +
                       encodeURIComponent(email)
                     }
@@ -845,14 +986,15 @@ export default function Meeting(props) {
             ))}
           <div hidden={tab !== 'analysis'}>
             <Insights {...props} jump={jump} />
+            {demo && (
+              <details className="extra">
+                <summary>Check a quote or calculation</summary>
+                <ToolBench {...props} tools={tools} />
+              </details>
+            )}
           </div>
         </article>
-        <Ask
-          {...props}
-          key={tab === 'agent' ? 'agent' : 'standard'}
-          agentMode={tab === 'agent'}
-          jump={jump}
-        />
+        <Ask {...props} jump={jump} />
       </div>
     </>
   );

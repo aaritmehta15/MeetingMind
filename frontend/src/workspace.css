@@ -799,48 +799,6 @@ blockquote {
     flex-basis: 135px;
   }
 }
-.demo-grid,
-.demo-paths {
-  display: grid;
-  gap: 18px;
-  grid-template-columns: minmax(290px, 1fr) minmax(0, 1.9fr);
-  align-items: start;
-}
-.demo-paths {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  align-items: stretch;
-}
-.demo-paths .path {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
-  padding: 18px;
-  border: 1px solid var(--line);
-  gap: 9px;
-  justify-content: flex-start;
-}
-.path svg {
-  color: var(--accent);
-  width: 23px;
-  height: 23px;
-}
-.path small,
-.demo-grid .entry small {
-  font-weight: 400;
-  line-height: 1.5;
-}
-.path:hover,
-.demo-grid .entry[aria-pressed='true'],
-.hit {
-  background: var(--soft);
-  color: var(--accent);
-}
-.demo-grid .entry {
-  padding: 11px 13px;
-  width: 100%;
-}
 .match {
   border-left: 3px solid var(--accent);
   padding: 12px 14px;
@@ -865,32 +823,60 @@ blockquote {
   min-width: 0;
   max-width: 100%;
 }
+
+.library .entry {
+  background: transparent;
+  border: 1px solid var(--line);
+}
+.library .entry:hover {
+  background: var(--soft);
+  color: var(--accent);
+}
+.hit {
+  background: var(--soft);
+  color: var(--accent);
+}
+.library h2 {
+  font-size: 20px;
+}
+.library .entry small {
+  font-weight: 400;
+}
+.library aside .entry {
+  padding: 10px 0;
+  border: none;
+}
+.library .entry .grow {
+  line-height: 1.4;
+}
 @media (max-width: 900px) {
-  .demo-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .content-first .ask {
     grid-row: auto;
   }
 }
 @media (max-width: 540px) {
-  .demo-paths {
-    gap: 8px;
+  .bar.wrap:has(nav) .controls {
+    display: contents;
   }
-  .demo-paths .path {
-    padding: 11px;
-    font-size: 14px;
+  .bar.wrap:has(nav) .brand {
+    font-size: 17px;
   }
-  .demo-paths small {
-    font-size: 12px;
+  .bar.wrap:has(nav) .brand svg {
+    display: none;
+  }
+  .bar.wrap:has(nav) nav {
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+    justify-content: flex-start;
   }
 }
 
-@media (max-width: 900px) {
-  .demo-grid .entry {
-    display: none;
-  }
-  .demo-grid .picker {
-    display: block;
-  }
+.extra {
+  margin-top: 12px;
+}
+.extra[open] > summary {
+  margin-bottom: 18px;
+}
+.extra .stack h2 {
+  font-size: 19px;
 }

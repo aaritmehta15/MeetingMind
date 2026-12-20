@@ -5,7 +5,6 @@ import {
   ChevronRight,
   CircleDashed,
   FileText,
-  Code2,
   Quote,
 } from 'lucide-react';
 import { useAuth } from '../context/hooks';
@@ -51,15 +50,11 @@ export default function AuthScreen({
           MeetingMind
         </button>
         <div className="row">
-          <a
-            className="quiet repo"
-            href="https://github.com/aaritmehta15/MeetingMind"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <Code2 />
-            GitHub
-          </a>
+          {!mode && (
+            <button className="quiet" onClick={() => go('register')}>
+              {invite ? 'Have an invite?' : 'Create account'}
+            </button>
+          )}
           <button className="outline" onClick={() => go(mode ? '' : 'login')}>
             {mode ? 'Back' : 'Sign in'} <ArrowRight />
           </button>
@@ -68,7 +63,7 @@ export default function AuthScreen({
       <main className="wrap hero">
         <section>
           <div className="eyebrow">
-            <span className="dot" /> Meeting assistant
+            <span className="dot" /> Meeting workspace
           </div>
           <h1>
             Leave every meeting with <em>next steps.</em>
@@ -79,20 +74,15 @@ export default function AuthScreen({
             conversation.
           </p>
           <div className="row">
-            <button className="primary large" onClick={onDemos}>
-              Explore all demos <ArrowRight />
+            <button className="primary large" onClick={onTrial}>
+              Start a meeting <ArrowRight />
             </button>
-            <button className="outline large" onClick={onTrial}>
-              Try live AI <ArrowRight />
-            </button>
-            <button className="quiet" onClick={() => go('register')}>
-              {invite ? 'Have an invite?' : 'Create account'}
-              <ChevronRight />
+            <button className="outline large" onClick={onDemos}>
+              Sample meetings <ChevronRight />
             </button>
           </div>
           <small>
-            No account needed. Try eight sample meetings or your own notes and
-            audio.
+            Start without an account. Sign in to save your meetings.
           </small>
         </section>
         {mode ? (
@@ -196,7 +186,7 @@ export default function AuthScreen({
               Finish iOS checks <b>Leo</b>
             </div>
             <button className="quiet" onClick={onDemo}>
-              Explore sample meeting <ArrowRight />
+              Open launch review <ArrowRight />
             </button>
           </section>
         )}
@@ -205,18 +195,18 @@ export default function AuthScreen({
         {[
           [
             '01',
-            'Explore the demos',
-            'Compare meetings or bring your own audio.',
+            'Capture the conversation',
+            'Paste notes, record your microphone or upload an audio file.',
           ],
           [
             '02',
-            'Trace the evidence',
-            "Test parent-child search and inspect the AI agent's tools.",
+            'Find an answer',
+            'Ask about a decision and read the conversation around it.',
           ],
           [
             '03',
             'Follow through',
-            'Track tasks and prepare Gmail and Calendar drafts.',
+            'Track commitments, draft a Gmail message and schedule time in Google Calendar.',
           ],
         ].map(([n, t, p]) => (
           <div key={n}>

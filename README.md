@@ -2,50 +2,32 @@
 
 [![Verify MeetingMind](https://github.com/aaritmehta15/MeetingMind/actions/workflows/verify.yml/badge.svg)](https://github.com/aaritmehta15/MeetingMind/actions/workflows/verify.yml)
 
-**[Explore all demos](https://meetingmind-cfsj.onrender.com/#demos)** | [Test live AI with your own meeting](https://meetingmind-cfsj.onrender.com/#try) | [Prepared sample](https://meetingmind-cfsj.onrender.com/#demo) | [Open MeetingMind](https://meetingmind-cfsj.onrender.com/) | [System design](#how-the-system-works) | [Run locally](#try-it-locally)
+**[Open MeetingMind](https://meetingmind-cfsj.onrender.com/)** | [Start a meeting](https://meetingmind-cfsj.onrender.com/#new) | [Sample meetings](https://meetingmind-cfsj.onrender.com/#meetings) | [System design](#how-the-system-works) | [Run locally](#try-it-locally)
 
-MeetingMind turns meeting recordings and notes into decisions, tasks and follow-up drafts. Every suggestion in the primary recap links back to a line in the transcript.
+MeetingMind turns recordings and notes into decisions, tasks and follow-up drafts. Every suggestion in the main recap links back to a transcript line. Ask what changed, check the original conversation and decide what to do next.
 
-### Try the original demos without signing up
+[![MeetingMind recap with a cited answer and suggested tasks](docs/meeting.png)](https://meetingmind-cfsj.onrender.com/#demo)
 
-Open the [demo library](https://meetingmind-cfsj.onrender.com/#demos). Choose one of the [seven original transcripts](demo_data/) or the short Atlas example. All sample recaps are hand-written selections. You can verify them against the complete source and run the tools yourself.
+## From a conversation to a follow-up
 
-| Try this | What to check |
-| --- | --- |
-| **Parent-child RAG** | Select Cloud migration and choose **Find matches**. Expand **Parent context** to see the matched turn inside its conversation. Follow the line link, change the query and compare scores. |
-| **Extraction studio** | Inspect a quote and select a starting line. **Run live extraction** creates a new recap from the displayed excerpt, up to 3,000 characters. |
-| **AI agent** | Run a quote check, then edit the quote and retry. **Ask live AI** lets the agent choose an enabled tool. Expand the result to inspect its arguments and output. |
-| **Meeting analytics** | Run participation analysis and compare word shares, questions, key phrases, date mentions and estimated tone. |
-| **Tasks, Gmail & Calendar** | Add a suggestion to **Tasks**. Edit its deadline or mark it complete. Open **Calendar** to prepare a 30-minute Google Calendar draft. In **Follow-up**, choose an audience and edit the Gmail draft. You control saving and sending. |
-| **Compare meetings** | Search the EV architecture and bench reviews together. Check both source passages before asking a live question about the results. |
+- **Capture a meeting.** Paste notes, import a file or record your microphone with permission. Review the text before creating the recap. You can also open a transcript without AI.
+- **Find an answer.** Ask a question or search for a phrase. Expand the surrounding conversation to see who responded and whether a proposal became a decision. Compare two meetings to follow a topic over time.
+- **Track commitments.** Add a suggested next step or select text in a transcript line to create a task. Edit the task, confirm its deadline and return to the source whenever you need context.
+- **Follow up.** Edit the subject and body in **Follow-up**, then open Gmail. Choose **Calendar** on a task to prepare an all-day deadline or a 30-minute work block. These links prefill Google compose pages. You review and save or send there. MeetingMind has no direct access to your Google account and does not sync later changes.
 
-Search, direct tool tests, analytics and draft creation work without AI credits. Public search builds a temporary FAISS index per transcript. Live Q&A on long examples sends a limited selection of retrieved passages for review. The selection can miss context. Guest tasks and changes reset on exit or refresh.
+## Getting started
 
-[![The interactive demo library with eight meetings and six ways to test them](docs/demos.png)](https://meetingmind-cfsj.onrender.com/#demos)
+[Start a meeting](https://meetingmind-cfsj.onrender.com/#new) without signing up. Guest meetings and tasks last until you exit or refresh. Sign in before starting if you want a saved history. Registration on the hosted workspace requires an invitation.
 
-### Test your own meeting
+The [sample library](https://meetingmind-cfsj.onrender.com/#meetings) includes eight fictional meetings with prepared recaps. In the [Atlas launch review](https://meetingmind-cfsj.onrender.com/#demo), choose **Who sends the invitations?** and follow the citation to Nina's commitment. The suggested questions in Atlas have prepared answers. Type your own question for a live response. The two [EV battery reviews](demo_data/) follow the project from architecture to bench testing.
 
-Open **Try live AI**, paste a short transcript or record up to one minute of audio, then select **Generate live recap**. Ask your own question and open a citation. Change a name or date, run the recap again and compare. The guest workspace keeps meetings and tasks in the browser until you leave or refresh.
+[![Meeting library with search, open tasks and comparisons](docs/demos.png)](https://meetingmind-cfsj.onrender.com/#meetings)
 
-Use non-sensitive data. Groq receives submitted audio and text. Guest requests share a server-side daily budget of 12 text requests (recaps, questions or agent runs) and six recordings, resetting at midnight UTC. Failed provider attempts count too. Each text request makes at most two model calls. Set `GUEST_TEXT_DAILY` and `GUEST_AUDIO_DAILY` to lower those limits or use zero to disable either feature. The limits apply to guests across one database, independently of signed-in use. Both use the same provider quota.
+## Inside MeetingMind
 
-### Explore the prepared sample
+The Python and FastAPI backend validates summaries, decisions and action items with Pydantic schemas. A second pass reviews proposed findings after literal quote and line checks. FAISS ranks individual speaker turns and retrieves their surrounding context. The optional ReAct workflow picks from seven tools, reads their results and returns an answer with inspectable observations. Enable **Analyze participation, dates or numbers** under **Ask this meeting** to use it. Guest agent runs allow one tool and a response. Signed-in runs allow up to five steps.
 
-1. Open the [prepared sample](https://meetingmind-cfsj.onrender.com/#demo) and select **Who sends the invitations?** in the Atlas launch review.
-2. Choose **View line 4** to compare the answer with Nina's words.
-3. In **Recap**, add the task. Open **Tasks**, edit its deadline and follow its source link back to the meeting.
-4. In **Follow-up**, edit the draft and copy it or download your notes.
-
-The sample buttons use fictional data and prepared answers without model calls. Typing a custom question uses live AI. Sign in with an invited account to save private meetings and use the full analysis tools. The first request can take a moment while the web service starts.
-
-![Atlas launch review with a cited answer, suggested tasks and an unresolved question](docs/meeting.png)
-
-### Engineering highlights
-
-- A bounded agent selects from seven local tools, checks observations and stops on repeated calls. The public agent gets one tool call and a final response. Signed-in runs have up to five steps.
-- The recap pipeline checks exact quotes and line numbers before a second model pass reviews the candidates. Unsupported answers can be withheld.
-- Tasks preserve their original meeting references after edits. The API checks account ownership before linking records.
-- Chrome tests check retrieval, cross-meeting results, Gmail and Calendar draft URLs, task editing, registration and microphone capture against an isolated database with simulated model responses.
+Search, task editing, participation analysis and compose links work without generative AI. Live answers can omit context or misinterpret a speaker. Always review the original wording, especially for owners and dates.
 
 ## Try it locally
 
@@ -69,7 +51,7 @@ Copy [.env.example](.env.example) to `.env` if you have no existing configuratio
 python api.py
 ~~~
 
-Open [MeetingMind](http://127.0.0.1:8001), choose **Try live AI** or create an account. Saving notes and managing tasks work without inference. For frontend development run `npm run dev --prefix frontend` alongside the API. Vite proxies API requests to port 8001.
+Open [MeetingMind](http://127.0.0.1:8001), choose **Start a meeting** or create an account. Saving notes and managing tasks work without inference. For frontend development run `npm run dev --prefix frontend` alongside the API. Vite proxies API requests to port 8001.
 
 Local storage defaults to SQLite in `app.db`. Set a strong persistent `SECRET_KEY` to keep sessions valid across restarts. Without it a new process signs sessions with a new key. New accounts start empty. Set `ENABLE_DEMO=1` only on an isolated local instance to enable the historical shared demo account.
 
@@ -81,7 +63,7 @@ Local storage defaults to SQLite in `app.db`. Set a strong persistent `SECRET_KE
 4. **Check** the cited lines under each finding. Ask a specific question such as “Who will send the report?” Unsupported answers can be withheld. Exact quote matching checks the source text. A model can still misunderstand it.
 5. **Follow up** by adding individual actions to Tasks, opening a calendar draft with a confirmed start time, copying an email draft or downloading Markdown. Nothing is emailed automatically. Deleting a meeting leaves independently approved tasks intact.
 
-Use **Meetings** to search your library or compare selected transcripts. Inside a meeting, **Transcript** offers exact text and related passages. **Insights** provides participation, keywords, date mentions, estimated tone and a second summary. Word shares count labeled words. Tone estimates are based on wording and can be misleading.
+Use **Meetings** to search your library or compare selected transcripts. Inside a meeting, **Transcript** finds exact text and **Search** shows related passages. **Insights** provides participation, keywords, date mentions, estimated tone and a second summary. Word shares count labeled words. Tone estimates are based on wording and can be misleading.
 
 ## How the system works
 
@@ -112,6 +94,8 @@ Use this button to deploy your own instance with [render.yaml](render.yaml). One
 The blueprint does not provision a database. [Render free web services](https://render.com/docs/free) have ephemeral local disks and can sleep while idle. The API refuses SQLite on Render. New tables are created on startup. Existing local records are not uploaded. Check `/health`, then sign up and run a sample meeting. Optional Gemini support requires its own environment key.
 
 ## Verification and operating limits
+
+Guest input is limited to 3,000 characters, 100 lines and 60 seconds of audio up to 5 MiB. Groq processes submitted audio and live AI requests. Long sample questions use retrieved excerpts. Avoid sensitive content. Public requests share a database-backed daily allowance of up to 12 text requests and six recordings, resetting at midnight UTC. Each text request makes at most two model calls. Failed provider attempts count too. Set `GUEST_TEXT_DAILY` and `GUEST_AUDIO_DAILY` to lower those limits or use zero to disable either service. Signed-in usage draws on the same provider quota independently of the guest allowance.
 
 ~~~sh
 python -m unittest -v test_workspace

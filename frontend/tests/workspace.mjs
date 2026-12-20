@@ -39,7 +39,11 @@ try {
   await p.goto(base);
   await p.getByText('Have an invite?').waitFor();
   await shot('welcome');
-  await click('Explore sample meeting');
+  assert.doesNotMatch(
+    await p.locator('body').innerText(),
+    /test a feature|test parent-child|demo library|explore all demos|try live ai/i,
+  );
+  await click('Open launch review');
   await click('Who sends the invitations?');
   await shot('demo');
   await click('View line 4');
@@ -67,12 +71,16 @@ try {
     JSON.stringify(requests),
   );
   await click('Exit');
-  await click('Explore all demos');
+  await click('Sample meetings');
   await shot('mobile-demos');
-  assert.equal(await p.locator('.demo-grid .entry').count(), 8);
+  assert.equal(
+    await p.locator('.library section:first-child .entry').count(),
+    8,
+  );
   await p.setViewportSize({ width: 1360, height: 900 });
   await shot('demos');
-  await click('Parent-child RAG');
+  await p.getByRole('button', { name: /Cloud migration/ }).click();
+  await click('Search');
   await click('Find matches');
   await p.locator('.match').first().waitFor();
   await p.locator('.match summary').first().click();
@@ -85,21 +93,23 @@ try {
   await click('Insights');
   await click('Analyze participation');
   await p.getByText(/labeled speakers/).waitFor();
-  await click('AI agent');
-  await click('Run tool');
+  await p.getByText('Check a quote or calculation').click();
+  await click('Show result');
   await p.getByText(/VERIFIED/).waitFor();
-  await click('Extraction');
-  await p.getByText('Run live extraction').waitFor();
   await click('Recap');
+  await p.getByText('Summarize part of this meeting').click();
+  await p.getByText('Summarize excerpt', { exact: true }).waitFor();
   await p
     .getByRole('button', { name: 'Add task', exact: true })
     .first()
     .click();
-  await click('Draft follow-up in Gmail');
+  await click('Draft follow-up email');
+  await p.getByLabel('Subject', { exact: true }).fill('Team & budget');
   const gmail = new URL(
     await p.getByRole('link', { name: 'Open Gmail' }).getAttribute('href'),
   );
   assert.equal(gmail.hostname, 'mail.google.com');
+  assert.equal(gmail.searchParams.get('su'), 'Team & budget');
   assert(gmail.searchParams.get('body').includes('Devon Brooks'));
   await click('Tasks 1');
   await click('Calendar');
@@ -114,19 +124,18 @@ try {
   assert.equal(calendar.hostname, 'calendar.google.com');
   assert(calendar.searchParams.get('text').includes('Devon Brooks'));
   assert(calendar.searchParams.get('dates').includes('/'));
-  await click('Demo library');
+  await click('Meetings');
   await click('Compare meetings');
   await click('Find matches');
   await p.locator('.match').nth(1).waitFor();
   await p.setViewportSize({ width: 390, height: 844 });
   await shot('compare');
   assert(!requests.includes('guest/minutes'));
-  await click('Ask live AI about matches');
+  await click('Ask about passages');
   await p.getByText('Check the bench evidence').waitFor();
   await p.getByRole('button', { name: /Bench testing .* Line/ }).waitFor();
-  await click('All demos');
-  await p.getByLabel('Choose a sample meeting').selectOption('case-07');
-  await click('Tasks, Gmail & Calendar');
+  await click('All meetings');
+  await p.getByRole('button', { name: /Bench testing/ }).click();
   await shot('mobile-recap');
   await p
     .getByRole('button', { name: 'Add task', exact: true })
@@ -134,30 +143,66 @@ try {
     .click();
   await click('Tasks 2');
   await shot('mobile-tasks');
+  await p
+    .getByRole('button', { name: 'Calendar', exact: true })
+    .first()
+    .click();
+  assert.equal(await p.getByLabel('Confirm date').inputValue(), '2025-11-24');
+  await click('Open Google Calendar draft');
+  const deadline = new URL(await p.evaluate(() => window.calendarUrl));
+  assert.equal(deadline.searchParams.get('dates'), '20251124/20251125');
   assert.equal(requests.filter((r) => r === 'guest/minutes').length, 1);
   assert(!requests.includes('guest/agent'));
-  await click('Demo library');
-  await click('AI agent');
-  await click('Ask live AI');
+  await click('Meetings');
+  await p.getByRole('button', { name: /Cloud migration/ }).click();
+  await p.getByLabel('Analyze participation, dates or numbers').check();
+  await click('Who spoke the most?');
+  await click('Ask');
   await p.getByText('Checked participation').waitFor();
   await p.locator('.answer summary').click();
   await p.getByText(/Meeting totals/).waitFor();
   assert.equal(requests.filter((r) => r === 'guest/agent').length, 1);
   await click('Exit');
-  await click('Try live AI');
+  await click('Start a meeting');
+  await p.getByLabel('Meeting title').fill('Budget follow-up');
+  await p.getByLabel('Transcript or notes').fill('Jo: Prepare the estimate');
+  await shot('guest-new');
+  await click('Open without AI');
+  await click('Transcript');
+  await p.locator('#line-1').evaluate((row) => {
+    const range = document.createRange();
+    range.selectNodeContents(row.lastChild);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    row.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  });
+  await p.getByLabel('Task from line 1').fill('Prepare the estimate');
+  await click('Add task');
+  await click('Tasks 1');
+  await p.getByText('Prepare the estimate', { exact: true }).waitFor();
+  await p.getByRole('button', { name: /Budget follow-up/ }).click();
+  await p.locator('#line-1.highlight').waitFor();
+  await click('Follow-up');
+  assert(
+    (await p.getByLabel('Follow-up email').inputValue()).includes(
+      'Prepare the estimate',
+    ),
+  );
+  await click('Exit');
+  await click('Start a meeting');
   await p
-    .getByLabel('Trial transcript')
+    .getByLabel('Transcript or notes')
     .fill('Mira: I will send the report by Friday.');
-  await click('Generate live recap');
+  await click('Create recap');
   await click('Add task');
   await p.getByLabel('Ask this meeting').fill('When is it due?');
-  await click('Ask live AI');
+  await click('Ask');
   await click('View line 1');
   await p.locator('#line-1.highlight').waitFor();
   assert.equal(requests.filter((r) => r === 'guest/minutes').length, 3);
   await click('Tasks 1');
   await click('Complete task');
-  p.once('dialog', (d) => d.accept());
   await click('Exit');
   await click('Have an invite?');
   await p.getByLabel('Username').fill('screentest');

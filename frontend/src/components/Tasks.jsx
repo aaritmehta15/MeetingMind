@@ -8,15 +8,54 @@ import {
   Trash2,
 } from 'lucide-react';
 
+// Only prefill a complete calendar date. Relative dates need confirmation.
+function deadlineDate(raw = '') {
+  const value = (raw || '').trim();
+  const english = value.match(
+    /^(?:Monday, |Tuesday, |Wednesday, |Thursday, |Friday, |Saturday, |Sunday, )?([a-z]+) (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})$/i,
+  );
+  let iso = value;
+  if (english) {
+    const months = [
+      'january',
+      'february',
+      'march',
+      'april',
+      'may',
+      'june',
+      'july',
+      'august',
+      'september',
+      'october',
+      'november',
+      'december',
+    ];
+    const month = months.indexOf(english[1].toLowerCase()) + 1;
+    iso =
+      english[3] +
+      '-' +
+      String(month).padStart(2, '0') +
+      '-' +
+      english[2].padStart(2, '0');
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const d = new Date(iso + 'T00:00:00Z');
+  return Number.isFinite(+d) && d.toISOString().slice(0, 10) === iso ? iso : '';
+}
+
 export function CalendarDraft({ task }) {
   const [schedule, setSchedule] = useState(false);
-
+  const due = deadlineDate(task.deadline);
+  const [allDay, setAllDay] = useState(!!due);
   function calendar(event) {
     event.preventDefault();
-    const start = new Date(new FormData(event.currentTarget).get('start'));
-    const end = new Date(+start + 30 * 60000);
+    const value = new FormData(event.currentTarget).get('start');
+    const start = new Date(allDay ? value + 'T00:00:00Z' : value);
+    const end = new Date(+start + (allDay ? 86400000 : 1800000));
     const stamp = (d) =>
-      d.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+      allDay
+        ? d.toISOString().slice(0, 10).replaceAll('-', '')
+        : d.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
     const params = new URLSearchParams({
       action: 'TEMPLATE',
       text: task.description,
@@ -31,20 +70,41 @@ export function CalendarDraft({ task }) {
   }
   return (
     <div className="stack compact">
-      {' '}
       <button
         className="outline"
         title="Schedule work"
+        aria-expanded={schedule}
         onClick={() => setSchedule(!schedule)}
       >
         <CalendarPlus /> Calendar
       </button>
       {schedule && (
-        <form className="row" onSubmit={calendar}>
+        <form className="stack compact capture" onSubmit={calendar}>
+          {task.deadline && <small>Due {task.deadline}</small>}
           <label>
-            Start time · 30 minutes, local time
-            <input name="start" type="datetime-local" required />
+            Schedule as
+            <select
+              value={allDay ? 'deadline' : 'work'}
+              onChange={(e) => setAllDay(e.target.value === 'deadline')}
+            >
+              <option value="deadline">All-day deadline</option>
+              <option value="work">30-minute work block</option>
+            </select>
           </label>
+          <label>
+            {allDay ? 'Confirm date' : 'Start time (local)'}
+            <input
+              name="start"
+              key={String(allDay) + due}
+              type={allDay ? 'date' : 'datetime-local'}
+              defaultValue={allDay ? due : due ? due + 'T09:00' : ''}
+              required
+            />
+          </label>
+          <small>
+            Review and save in Google Calendar. Later changes stay in
+            MeetingMind.
+          </small>
           <button className="outline">Open Google Calendar draft</button>
         </form>
       )}
@@ -164,7 +224,7 @@ function TaskRow({ task, meetings, open, run, busy, changeTask }) {
 }
 
 export default function Tasks(props) {
-  const { tasks, run, changeTask, busy, demo } = props;
+  const { tasks, run, changeTask, busy } = props;
   const [filter, setFilter] = useState('All');
   const [query, setQuery] = useState('');
   const visible = tasks.filter(
@@ -248,9 +308,7 @@ export default function Tasks(props) {
           <p>
             {tasks.length
               ? 'No matching tasks.'
-              : demo
-                ? 'Go to the sample meeting and add a next step from its recap.'
-                : 'Add a task here or approve a next step in a meeting recap.'}
+              : 'Add a task here or choose a next step from a meeting recap.'}
           </p>
         )}
       </section>

@@ -20,21 +20,21 @@ import Tasks from './components/Tasks';
 import Library from './components/Library';
 import { sample } from './sample';
 import './workspace.css';
-import Demos from './components/Demos';
+import { Explorer } from './components/Demos';
 import { scenarios } from './scenarios';
 
 function AppContent() {
   const { token, authFetch, logout } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [demo, setDemo] = useState(
-    ['#demo', '#try', '#demos'].includes(location.hash),
+    ['#demo', '#try', '#demos', '#meetings', '#new'].includes(location.hash),
   );
   const [mode, setMode] = useState('');
   const [page, go] = useState(
     demo
-      ? location.hash === '#demos'
-        ? 'demos'
-        : location.hash === '#try'
+      ? ['#demos', '#meetings'].includes(location.hash)
+        ? 'library'
+        : ['#try', '#new'].includes(location.hash)
           ? 'trial'
           : 'review'
       : 'library',
@@ -53,8 +53,7 @@ function AppContent() {
   const [settings, showSettings] = useState(false);
   const [source, setSource] = useState(null);
   const [initialTab, startAt] = useState('recap');
-  const [choice, choose] = useState(scenarios[0].id);
-  const all = demo ? [sample, ...scenarios, ...meetings] : meetings;
+  const all = demo ? [...meetings, sample, ...scenarios] : meetings;
   const meeting = all.find((m) => m.id === selected);
 
   const api = useCallback(
@@ -136,13 +135,11 @@ function AppContent() {
   }
   function enterDemos() {
     setDemo(true);
-    navigate('demos');
-    history.replaceState(null, '', '#demos');
+    navigate('library');
+    history.replaceState(null, '', '#meetings');
   }
   function open(id, line = null, tab = 'recap') {
     startAt(tab);
-    if (demo && (id === sample.id || scenarios.some((m) => m.id === id)))
-      choose(id);
     setSelected(id);
     setSource(line);
     navigate('review');
@@ -150,17 +147,19 @@ function AppContent() {
   function enterTrial() {
     setDemo(true);
     navigate('trial');
-    history.replaceState(null, '', '#try');
+    history.replaceState(null, '', '#new');
   }
-  async function analyze(text) {
-    const minutes = await api('guest/minutes', { transcript: text });
+  async function analyze(text, title = '', withAI = true) {
+    const minutes = withAI
+      ? await api('guest/minutes', { transcript: text })
+      : null;
     const id = crypto.randomUUID();
     setMeetings((old) => [
       {
         id,
         text,
         minutes,
-        title: 'Trial meeting ' + (old.length + 1),
+        title: title.trim() || 'Meeting ' + (old.length + 1),
         created_at: new Date().toISOString().slice(0, -1),
       },
       ...old,
@@ -174,6 +173,15 @@ function AppContent() {
     history.replaceState(null, '', '#demo');
   }
   function exit(login = false) {
+    if (
+      demo &&
+      login &&
+      (meetings.length || tasks.length) &&
+      !window.confirm(
+        'Your guest meetings and tasks will be cleared when you leave. Download any notes you need first. Continue?',
+      )
+    )
+      return;
     if (
       dirty &&
       !window.confirm('Discard your unsaved meeting draft and any recording?')
@@ -214,7 +222,9 @@ function AppContent() {
     );
   }
   async function generate(id) {
-    const minutes = await api('meetings/' + id + '/minutes', { provider });
+    const minutes = demo
+      ? await api('guest/minutes', { transcript: meeting.text })
+      : await api('meetings/' + id + '/minutes', { provider });
     setMeetings((old) => old.map((m) => (m.id === id ? { ...m, minutes } : m)));
   }
   async function save(title, text, analyze, clear) {
@@ -268,35 +278,16 @@ function AppContent() {
             MeetingMind
           </button>
           <nav className="row">
-            {!demo && (
-              <a
-                className="link"
-                href="/#demos"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Demo library
-              </a>
-            )}
-            {demo && (
-              <button
-                disabled={locked}
-                className="primary"
-                onClick={enterTrial}
-              >
-                Try live AI
-              </button>
-            )}
             <button
               disabled={locked}
               aria-current={
-                (demo ? page === 'demos' : ['library', 'review'].includes(page))
+                ['library', 'review', 'compare'].includes(page)
                   ? 'page'
                   : undefined
               }
               onClick={() => (demo ? enterDemos() : navigate('library'))}
             >
-              {demo ? 'Demo library' : 'Meetings'}
+              Meetings
             </button>
             <button
               disabled={locked}
@@ -310,11 +301,11 @@ function AppContent() {
             </button>
           </nav>
           <div className="row controls">
-            {!demo && page !== 'new' && (
+            {!['new', 'trial'].includes(page) && (
               <button
                 className="primary"
                 disabled={locked}
-                onClick={() => navigate('new')}
+                onClick={() => (demo ? enterTrial() : navigate('new'))}
               >
                 <Plus />
                 {recording
@@ -362,6 +353,14 @@ function AppContent() {
                   <X />
                 </button>
               </div>
+              <a
+                className="link"
+                target="_blank"
+                rel="noreferrer"
+                href="/#meetings"
+              >
+                Browse sample meetings
+              </a>
               <label>
                 AI provider
                 <select
@@ -397,13 +396,13 @@ function AppContent() {
               {page === 'review' &&
               (meeting?.id === sample.id || meeting?.query) ? (
                 <>
-                  <b>Prepared sample</b> &middot; Explore the original
-                  transcript or run a live extraction.
+                  <b>Sample meeting</b> &middot; Prepared recap from a fictional
+                  transcript.
                 </>
               ) : (
                 <>
-                  <b>Guest workspace</b> &middot; No sign-up required. Changes
-                  reset on exit.
+                  Guest workspace &middot; Changes last until you refresh or
+                  exit.
                 </>
               )}
             </span>
@@ -414,21 +413,6 @@ function AppContent() {
             >
               {token ? 'Return to workspace' : 'Sign in'} <ArrowRight />
             </button>
-          </div>
-        )}
-        {demo && meetings.length > 0 && (
-          <div className="row">
-            {meetings.map((m) => (
-              <button
-                key={m.id}
-                className="chip"
-                disabled={locked}
-                aria-pressed={page === 'review' && m.id === selected}
-                onClick={() => open(m.id)}
-              >
-                {m.title}
-              </button>
-            ))}
           </div>
         )}
         {(busy || loading) && (
@@ -461,11 +445,29 @@ function AppContent() {
             />
           </div>
         )}
-        {demo && page === 'demos' && (
-          <Demos {...props} choice={choice} choose={choose} />
+        {demo && page === 'compare' && (
+          <section className="card stack">
+            <div className="row spread">
+              <h2>Compare meetings</h2>
+              <button
+                className="outline"
+                disabled={locked}
+                onClick={enterDemos}
+              >
+                All meetings
+              </button>
+            </div>
+            <Explorer {...props} compare />
+          </section>
         )}
         {!loading && page === 'library' && (
-          <Library {...props} create={() => navigate('new')} dirty={dirty} />
+          <Library
+            {...props}
+            compare={() => navigate('compare')}
+            viewTasks={() => navigate('tasks')}
+            create={() => (demo ? enterTrial() : navigate('new'))}
+            dirty={dirty}
+          />
         )}
         {page === 'tasks' && <Tasks {...props} />}
         {!demo && (

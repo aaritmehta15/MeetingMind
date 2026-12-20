@@ -1,6 +1,6 @@
 # Sample meetings
 
-[Open the interactive demo library](https://meetingmind-cfsj.onrender.com/#demos) to try these fictional transcripts without creating an account. Each prepared recap covers selected findings. Choose **Read transcript** to see the full conversation.
+[Open sample meetings](https://meetingmind-cfsj.onrender.com/#meetings) to try these fictional transcripts without creating an account. Each prepared recap covers selected findings. Choose **Transcript** to see the full conversation.
 
 | File | Search terms | What to verify |
 | --- | --- | --- |
@@ -14,4 +14,4 @@
 
 Search scores indicate similarity. A matching quote establishes where text occurs. Review the surrounding turns to decide whether they support a claim. Some illustrative dates and weekdays conflict, so confirm a date and time before saving a calendar draft.
 
-For extraction, choose a passage in **Extraction studio**. Live responses can vary and consume the shared guest allowance. To run a full transcript through the private workspace, sign in, import its text file and create a recap.
+For a shorter summary, open **Recap** and choose **Summarize part of this meeting**. Live responses can vary and consume the shared guest allowance. To run a full transcript through the private workspace, sign in, import its text file and create a recap.

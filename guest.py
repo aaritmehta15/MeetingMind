@@ -31,7 +31,7 @@ def limit(kind):
 def reserve(kind):
     """One transaction for both limits. Failure consumes no partial reservation."""
     if not os.getenv("GROQ_API_KEY") or not limit(kind):
-        raise HTTPException(503, "Live trials are unavailable. Explore the sample meeting instead.")
+        raise HTTPException(503, "AI is unavailable. You can still open notes, search and create tasks.")
     now = dt.datetime.now(dt.timezone.utc)
     with SessionLocal.begin() as db:
         insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
@@ -46,7 +46,7 @@ def reserve(kind):
                 where=GuestUsage.used < cap,
             ).returning(GuestUsage.used)
             if db.execute(statement).scalar_one_or_none() is None:
-                raise HTTPException(429, f"Shared trial limit reached. Try again {wait} or use the sample.")
+                raise HTTPException(429, f"Guest AI limit reached. Try again {wait}. Search and tasks are still available.")
 
 
 class Trial(BaseModel):
@@ -71,7 +71,7 @@ def infer(provider, system, message, schema):
 @router.post("/minutes")
 def guest_minutes(payload: Trial):
     if len(payload.transcript.splitlines()) > 100:
-        raise HTTPException(422, "Use at most 100 transcript lines in the trial.")
+        raise HTTPException(422, "Guest meetings support up to 100 lines.")
     reserve("text")
     try:
         # One section and at most one audit. Never writes a meeting or task.
@@ -80,9 +80,9 @@ def guest_minutes(payload: Trial):
     except HTTPException:
         raise
     except RateLimitError:
-        raise HTTPException(429, "Groq reached its limit. Try again later or use the demo library's search and direct tools.")
+        raise HTTPException(429, "Groq reached its limit. Try again later. You can still search and manage tasks.")
     except Exception:
-        raise HTTPException(502, "Could not finish the trial. Try a shorter passage.")
+        raise HTTPException(502, "Could not analyze these notes. Try a shorter passage.")
 
 
 class Passage(BaseModel):
@@ -159,6 +159,6 @@ def guest_agent(payload: AgentQuestion):
         return run_agent_with_steps(payload.transcript, payload.question, "groq",
                                     payload.enabled_tools, infer=agent_infer, max_steps=2)
     except RateLimitError:
-        raise HTTPException(429, "Groq reached its limit. Try again later or use the demo library's search and direct tools.")
+        raise HTTPException(429, "Groq reached its limit. Try again later. You can still search and manage tasks.")
     except Exception:
         raise HTTPException(502, "The agent could not finish. Try a narrower question.")
