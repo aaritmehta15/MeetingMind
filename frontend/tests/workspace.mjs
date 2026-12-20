@@ -94,6 +94,7 @@ try {
   await p.getByLabel('Meeting title').fill('Mobile review');
   await p.getByLabel('I have permission').check();
   await click('Record mic');
+  await p.getByText(/Stop .*0:0[1-9]/).waitFor();
   await p.getByText(/Stop ·/).click();
   await click('Transcribe');
   await p.waitForFunction(()=>document.querySelector('textarea[placeholder*="Paste"]').value.includes('Friday'));

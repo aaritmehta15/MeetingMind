@@ -68,6 +68,10 @@ export default function Capture({
       rec.onstop = () => {
         stream.getTracks().forEach((track) => track.stop());
         setRecording(false);
+        if (!size) {
+          setError('No audio was captured. Check your microphone and record for at least a second.');
+          return;
+        }
         setFile(
           new File(
             chunks,
