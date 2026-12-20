@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import React, { useMemo, useState } from 'react';
 import { marked } from 'marked';
 import { Check, Copy, Sparkles, Smile, Frown, Meh, BarChart2, Eye, LayoutList } from 'lucide-react';
@@ -345,7 +346,7 @@ export default function MarkdownAnswer({ content, showCopy = true, className = '
         /* Render View: Formatted Markdown */
         <div
           className="markdown-answer-body"
-          dangerouslySetInnerHTML={{ __html: parsedHtml }}
+          dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(parsedHtml) }}
         />
       )}
     </div>

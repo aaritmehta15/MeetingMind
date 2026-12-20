@@ -3,12 +3,15 @@ import datetime
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 import jwt
-from passlib.context import CryptContext
+
 from sqlalchemy.orm import Session
 from database import get_db
 from models import User
 
-SECRET_KEY = os.getenv("SECRET_KEY", "supersecretkey-meetingmind-2024")
+import secrets
+SECRET_KEY = os.getenv("SECRET_KEY") or secrets.token_urlsafe(48)
+if os.getenv("RENDER") and len(os.getenv("SECRET_KEY", "")) < 32:
+    raise RuntimeError("Set a strong SECRET_KEY on Render")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 # 1 week
 

@@ -1,10 +1,17 @@
+import os
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import declarative_base, sessionmaker
 
-SQLALCHEMY_DATABASE_URL = "sqlite:///./app.db"
-# check_same_thread=False is needed for SQLite in FastAPI (which creates multiple threads)
-engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+load_dotenv()
+url = os.getenv("DATABASE_URL", "sqlite:///./app.db")
+if url.startswith(("postgres://", "postgresql://")):
+    url = "postgresql+psycopg://" + url.split("://", 1)[1]
+if os.getenv("RENDER") and url.startswith("sqlite"):
+    raise RuntimeError("Configure persistent PostgreSQL on Render")
+engine = create_engine(url, pool_pre_ping=True, connect_args=(
+    {"check_same_thread": False} if url.startswith("sqlite") else {}
+))
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()

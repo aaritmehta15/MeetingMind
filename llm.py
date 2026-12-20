@@ -49,16 +49,16 @@ def _groq_rate_limit_wait(exc: Exception, attempt: int) -> None:
     if m:
         wait = float(m.group(1)) + 1.0  # add 1s buffer
     print(f"  [rate limit] waiting {wait:.1f}s before retry {attempt + 1}...")
-    time.sleep(wait)
+    time.sleep(min(wait, 10))
 
 
 def _call_groq(system_prompt: str, user_message: str) -> str:
     from groq import Groq, RateLimitError
 
-    client = Groq(api_key=os.environ["GROQ_API_KEY"])
+    client = Groq(api_key=os.environ["GROQ_API_KEY"], timeout=60, max_retries=0)
     model = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
 
-    for attempt in range(4):
+    for attempt in range(2):
         try:
             resp = client.chat.completions.create(
                 model=model,
@@ -70,7 +70,7 @@ def _call_groq(system_prompt: str, user_message: str) -> str:
             )
             return resp.choices[0].message.content
         except RateLimitError as e:
-            if attempt == 3:
+            if attempt == 1:
                 raise
             _groq_rate_limit_wait(e, attempt)
 
@@ -81,10 +81,10 @@ def _call_groq_json(system_prompt: str, user_message: str) -> str:
     """Groq with JSON mode enabled (more reliable than prompt-only JSON)."""
     from groq import Groq, RateLimitError
 
-    client = Groq(api_key=os.environ["GROQ_API_KEY"])
+    client = Groq(api_key=os.environ["GROQ_API_KEY"], timeout=60, max_retries=0)
     model = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
 
-    for attempt in range(4):
+    for attempt in range(2):
         try:
             resp = client.chat.completions.create(
                 model=model,
@@ -97,7 +97,7 @@ def _call_groq_json(system_prompt: str, user_message: str) -> str:
             )
             return resp.choices[0].message.content
         except RateLimitError as e:
-            if attempt == 3:
+            if attempt == 1:
                 raise
             _groq_rate_limit_wait(e, attempt)
 
@@ -236,32 +236,7 @@ def call_llm(
     _validate_provider(p)
     text_fn, _, _, pip_pkg = _PROVIDERS[p]
     
-    try:
-        return text_fn(system_prompt, user_message)
-    except Exception as exc:
-        if _is_network_error(exc):
-            # 1. Brief pause and single retry in case of transient Wi-Fi reconnection
-            time.sleep(1.0)
-            try:
-                return text_fn(system_prompt, user_message)
-            except Exception:
-                pass
-            
-            # 2. Automatic failover to alternate cloud provider if keys exist
-            alt_p = "groq" if p == "gemini" else "gemini"
-            alt_key = os.getenv("GROQ_API_KEY" if alt_p == "groq" else "GEMINI_API_KEY")
-            if alt_key and alt_p in _PROVIDERS:
-                try:
-                    alt_text_fn, _, _, _ = _PROVIDERS[alt_p]
-                    print(f"  [Network Failover] {p} DNS/connection failed; auto-switching to {alt_p}...")
-                    return alt_text_fn(system_prompt, user_message)
-                except Exception:
-                    pass
-            raise RuntimeError(
-                f"Network connection error: Unable to reach {p.upper()} API servers (DNS lookup failed). "
-                "Please verify your internet connection or switch providers in the top bar."
-            ) from exc
-        raise
+    return text_fn(system_prompt, user_message)
 
 
 def call_llm_json(
@@ -275,33 +250,7 @@ def call_llm_json(
     _validate_provider(p)
     _, json_fn, _, pip_pkg = _PROVIDERS[p]
 
-    try:
-        raw = json_fn(system_prompt, user_message)
-    except Exception as exc:
-        if _is_network_error(exc):
-            time.sleep(1.0)
-            try:
-                raw = json_fn(system_prompt, user_message)
-            except Exception:
-                alt_p = "groq" if p == "gemini" else "gemini"
-                alt_key = os.getenv("GROQ_API_KEY" if alt_p == "groq" else "GEMINI_API_KEY")
-                if alt_key and alt_p in _PROVIDERS:
-                    try:
-                        _, alt_json_fn, _, _ = _PROVIDERS[alt_p]
-                        print(f"  [Network Failover] {p} DNS/connection failed; auto-switching to {alt_p} for JSON...")
-                        raw = alt_json_fn(system_prompt, user_message)
-                    except Exception:
-                        raise RuntimeError(
-                            f"Network connection error: Unable to reach AI servers (DNS lookup failed). "
-                            "Please check your internet connection."
-                        ) from exc
-                else:
-                    raise RuntimeError(
-                        f"Network connection error: Unable to reach {p.upper()} API servers (DNS lookup failed). "
-                        "Please verify your internet connection."
-                    ) from exc
-        else:
-            raise
+    raw = json_fn(system_prompt, user_message)
 
     # First parse attempt
     try:

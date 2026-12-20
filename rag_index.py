@@ -137,6 +137,7 @@ def _get_embedding_model():
             _model = SentenceTransformer("all-MiniLM-L6-v2")
         except Exception:
             _model = False
+            return None
     return _model
 
 
@@ -146,16 +147,13 @@ def _embed(texts: list[str]) -> np.ndarray:
     if model is not None:
         vecs = model.encode(texts, show_progress_bar=False, convert_to_numpy=True)
     else:
-        global _fallback_vectorizer
-        from sklearn.feature_extraction.text import TfidfVectorizer
-
-        if _fallback_vectorizer is None:
-            _fallback_vectorizer = TfidfVectorizer(max_features=HierarchicalRAGIndex.EMBEDDING_DIM)
-            vecs = _fallback_vectorizer.fit_transform(texts).toarray()
-        else:
-            vecs = _fallback_vectorizer.transform(texts).toarray()
-        if vecs.shape[1] < HierarchicalRAGIndex.EMBEDDING_DIM:
-            vecs = np.pad(vecs, ((0, 0), (0, HierarchicalRAGIndex.EMBEDDING_DIM - vecs.shape[1])))
+        # Stateless across accounts and identical at query and indexing time.
+        import hashlib
+        vecs = np.zeros((len(texts), HierarchicalRAGIndex.EMBEDDING_DIM), dtype="float32")
+        for row, text in enumerate(texts):
+            for word in re.findall(r"\w+", text.casefold()):
+                digest = hashlib.blake2s(word.encode(), digest_size=4).digest()
+                vecs[row, int.from_bytes(digest, "little") % vecs.shape[1]] += 1
     # Normalise for cosine similarity via IndexFlatIP
     norms = np.linalg.norm(vecs, axis=1, keepdims=True)
     norms = np.where(norms == 0, 1, norms)

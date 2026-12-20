@@ -8,12 +8,15 @@ warnings.filterwarnings("ignore", category=UserWarning)
 
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Depends
-from fastapi.middleware.cors import CORSMiddleware
+from pydantic import Field
+import secrets
 from typing import Any
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from contextlib import asynccontextmanager
 
+from audio_ingest import router as audio_router
+from minutes import Minutes, router as minutes_router
 from database import engine, Base, get_db
 from models import User, Meeting, Task
 from auth import get_password_hash, verify_password, create_access_token, get_current_user
@@ -62,31 +65,17 @@ def seed_db():
 async def lifespan(app: FastAPI):
     # Create tables
     Base.metadata.create_all(bind=engine)
-    # Seed DB
-    seed_db()
-    # Pre-warm sentence-transformer embedding model in background so first query is instantaneous
-    import threading
-    def _warmup():
-        try:
-            from rag_index import _get_embedding_model
-            _get_embedding_model()
-        except Exception:
-            pass
-    threading.Thread(target=_warmup, daemon=True).start()
+    if os.getenv("ENABLE_DEMO") == "1" and not os.getenv("RENDER"):
+        seed_db()
     yield
 
-app = FastAPI(title="MeetingMind Backend", lifespan=lifespan)
+app = FastAPI(title="MeetingMind", lifespan=lifespan)
 
-# Allow Vite frontend to connect
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.include_router(audio_router)
+app.include_router(minutes_router)
 
 class UserCreate(BaseModel):
+    invite: str = ""
     username: str
     password: str
 
@@ -99,8 +88,8 @@ class Token(BaseModel):
     token_type: str
 
 class MeetingCreate(BaseModel):
-    title: str
-    transcript_text: str
+    title: str = Field(min_length=1, max_length=255, pattern=r"\S")
+    transcript_text: str = Field(min_length=1, max_length=120000, pattern=r"\S")
 
 class TaskCreate(BaseModel):
     description: str
@@ -123,7 +112,7 @@ class SearchRequest(BaseModel):
     transcript: str | None = None
     meeting_id: int | None = None
     query: str
-    k: int = 5
+    k: int = Field(default=5, ge=1, le=50)
 
 class AskRequest(BaseModel):
     transcript: str | None = None
@@ -138,7 +127,7 @@ class CorpusBuildRequest(BaseModel):
 class CorpusAskRequest(BaseModel):
     question: str
     provider: str = "groq"
-    k: int = 5
+    k: int = Field(default=5, ge=1, le=50)
     selected_meetings: list[Any] | None = None
 
 class AnalyzeRequest(BaseModel):
@@ -157,6 +146,8 @@ def health_check():
 def get_status():
     return {
         "status": "online",
+        "audio": bool(os.getenv("GROQ_API_KEY")),
+        "invite": bool(os.getenv("INVITE_CODE")),
         "default_provider": os.getenv("LLM_PROVIDER", "groq"),
         "groq_model": os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b"),
         "gemini_model": os.getenv("GEMINI_MODEL", "gemini-2.0-flash"),
@@ -189,6 +180,11 @@ def get_examples():
 
 @app.post("/api/auth/register", response_model=Token)
 def register(user: UserCreate, db: Session = Depends(get_db)):
+    invite = os.getenv("INVITE_CODE")
+    if invite and not secrets.compare_digest(user.invite.encode(), invite.encode()):
+        raise HTTPException(403, "A valid workspace invite code is required.")
+    if not 3 <= len(user.username.strip()) <= 50 or not 8 <= len(user.password.encode()) <= 72:
+        raise HTTPException(422, "Use a 3-50 character username and an 8-72 byte password.")
     db_user = db.query(User).filter(User.username == user.username).first()
     if db_user:
         raise HTTPException(status_code=400, detail="Username already registered")
@@ -203,7 +199,7 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
 @app.post("/api/auth/login", response_model=Token)
 def login(user: UserLogin, db: Session = Depends(get_db)):
     db_user = db.query(User).filter(User.username == user.username).first()
-    if not db_user or not verify_password(user.password, db_user.hashed_password):
+    if (user.username == "demo" and os.getenv("RENDER")) or not db_user or not verify_password(user.password, db_user.hashed_password):
         raise HTTPException(status_code=401, detail="Incorrect username or password")
     access_token = create_access_token(data={"sub": db_user.username})
     return {"access_token": access_token, "token_type": "bearer"}
@@ -213,18 +209,8 @@ def login(user: UserLogin, db: Session = Depends(get_db)):
 @app.get("/api/meetings")
 def get_user_meetings(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     meetings = db.query(Meeting).filter(Meeting.user_id == current_user.id).order_by(Meeting.created_at.desc()).all()
-    if not meetings:
-        for folder in ["demo_data", "examples"]:
-            folder_path = Path(folder)
-            if folder_path.exists():
-                for f in sorted(folder_path.glob("*.txt")):
-                    if not db.query(Meeting).filter(Meeting.user_id == current_user.id, Meeting.title == f.stem).first():
-                        m = Meeting(user_id=current_user.id, title=f.stem, transcript_text=f.read_text(encoding="utf-8"))
-                        db.add(m)
-        db.commit()
-        meetings = db.query(Meeting).filter(Meeting.user_id == current_user.id).order_by(Meeting.created_at.desc()).all()
-
-    return [{"id": m.id, "title": m.title, "created_at": m.created_at, "turn_count": len([l for l in m.transcript_text.splitlines() if ":" in l]), "text": m.transcript_text} for m in meetings]
+    minutes = {row.meeting_id: row.result for row in db.query(Minutes).join(Meeting).filter(Meeting.user_id == current_user.id)}
+    return [{"id": m.id, "title": m.title, "minutes": minutes.get(m.id), "created_at": m.created_at, "turn_count": len([l for l in m.transcript_text.splitlines() if ":" in l]), "text": m.transcript_text} for m in meetings]
 
 @app.post("/api/meetings")
 def create_meeting(meeting: MeetingCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -248,6 +234,7 @@ def delete_meeting(meeting_id: int, db: Session = Depends(get_db), current_user:
     meeting = db.query(Meeting).filter(Meeting.id == meeting_id, Meeting.user_id == current_user.id).first()
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")
+    db.query(Minutes).filter_by(meeting_id=meeting_id).delete()
     db.delete(meeting)
     db.commit()
     return {"status": "deleted"}
@@ -308,7 +295,7 @@ def _get_transcript_text(req, db: Session, current_user: User):
     raise HTTPException(status_code=400, detail="Must provide transcript or meeting_id")
 
 
-_rag_cache: dict[int, HierarchicalRAGIndex] = {}
+_rag_cache: dict[tuple, HierarchicalRAGIndex] = {}
 
 @app.post("/api/extract")
 def extract_endpoint(req: ExtractRequest, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -341,8 +328,10 @@ def extract_endpoint(req: ExtractRequest, current_user: User = Depends(get_curre
             }
         }
         return out
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(502, "Processing failed. Check the input and provider settings.") from e
 
 
 @app.post("/api/search")
@@ -350,12 +339,14 @@ def search_endpoint(req: SearchRequest, current_user: User = Depends(get_current
     start_t = time.perf_counter()
     try:
         t_text = _get_transcript_text(req, db, current_user)
-        cache_key = hash(t_text)
+        cache_key = (current_user.id, t_text)
         if cache_key in _rag_cache:
             idx = _rag_cache[cache_key]
         else:
             idx = HierarchicalRAGIndex(window_size=5)
             idx.build(t_text)
+            if len(_rag_cache) >= 8:
+                _rag_cache.clear()
             _rag_cache[cache_key] = idx
 
         results = idx.search(req.query, k=req.k)
@@ -372,8 +363,10 @@ def search_endpoint(req: SearchRequest, current_user: User = Depends(get_current
             "latency_ms": round((time.perf_counter() - start_t) * 1000, 2),
             "results": out
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(502, "Processing failed. Check the input and provider settings.") from e
 
 
 @app.post("/api/ask")
@@ -387,8 +380,10 @@ def ask_endpoint(req: AskRequest, current_user: User = Depends(get_current_user)
             enabled_tools=req.enabled_tools,
         )
         return res
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(502, "Processing failed. Check the input and provider settings.") from e
 
 
 @app.post("/api/analyze")
@@ -590,6 +585,8 @@ def analyze_endpoint(req: AnalyzeRequest, current_user: User = Depends(get_curre
 @app.post("/api/corpus/build")
 def api_corpus_build(req: CorpusBuildRequest, current_user: User = Depends(get_current_user)):
     try:
+        if req.folder not in ("examples", "demo_data"):
+            raise HTTPException(400, "Choose examples or demo_data")
         folder = Path(req.folder)
         paths = list(folder.glob("*.txt"))
         if not paths:
@@ -601,11 +598,13 @@ def api_corpus_build(req: CorpusBuildRequest, current_user: User = Depends(get_c
             "total_chunks": len(corp._chunks),
             "status": "success"
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(502, "Processing failed. Check the input and provider settings.") from e
 
 
-_corpus_cache: dict[str, Any] = {}
+_corpus_cache: dict[tuple, Any] = {}
 
 @app.post("/api/corpus/ask")
 def api_corpus_ask(req: CorpusAskRequest, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -622,6 +621,8 @@ def api_corpus_ask(req: CorpusAskRequest, current_user: User = Depends(get_curre
                     int_ids.append(int(item))
                 except (ValueError, TypeError):
                     pass
+            if len(int_ids) != len(req.selected_meetings):
+                raise HTTPException(422, "Invalid meeting selection")
             if int_ids:
                 query = query.filter(Meeting.id.in_(int_ids))
         meetings = query.all()
@@ -629,8 +630,7 @@ def api_corpus_ask(req: CorpusAskRequest, current_user: User = Depends(get_curre
         if not meetings:
             raise ValueError("No matching meetings found for corpus search.")
 
-        # Cache key based on meeting IDs and lengths to avoid re-embedding
-        cache_key = f"{current_user.id}:" + ",".join(f"{m.id}_{len(m.transcript_text)}" for m in sorted(meetings, key=lambda x: x.id))
+        cache_key = (current_user.id, tuple((m.id, m.title, m.transcript_text) for m in meetings))
         if cache_key in _corpus_cache:
             corp = _corpus_cache[cache_key]
         else:
@@ -677,8 +677,10 @@ def api_corpus_ask(req: CorpusAskRequest, current_user: User = Depends(get_curre
             "provider": req.provider,
             "sources": source_out
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(502, "Processing failed. Check the input and provider settings.") from e
 
 
 @app.get("/api/benchmark")
@@ -707,8 +709,10 @@ def get_benchmark():
             "sample_size": data.get("aggregate", {}).get("total_meetings", 0),
             "meeting_breakdown": breakdown
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(502, "Processing failed. Check the input and provider settings.") from e
 
 
 if __name__ == "__main__":
