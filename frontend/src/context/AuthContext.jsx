@@ -1,22 +1,16 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 
-const AuthContext = createContext();
-
-export function useAuth() {
-  return useContext(AuthContext);
-}
+import { AuthContext } from './hooks';
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(localStorage.getItem('token') || null);
-  const [isAuthenticated, setIsAuthenticated] = useState(!!token);
+  const isAuthenticated = !!token;
 
   useEffect(() => {
     if (token) {
       localStorage.setItem('token', token);
-      setIsAuthenticated(true);
     } else {
       localStorage.removeItem('token');
-      setIsAuthenticated(false);
     }
   }, [token]);
 
@@ -47,25 +41,33 @@ export function AuthProvider({ children }) {
   };
 
   // Helper function to make authenticated fetch calls
-  const authFetch = async (url, options = {}) => {
-    const headers = {
-      ...options.headers,
-      'Authorization': `Bearer ${token}`
-    };
-    if (!options.headers?.['Content-Type'] && !(options.body instanceof FormData)) {
+  const authFetch = useCallback(
+    async (url, options = {}) => {
+      const headers = {
+        ...options.headers,
+        Authorization: `Bearer ${token}`,
+      };
+      if (
+        !options.headers?.['Content-Type'] &&
+        !(options.body instanceof FormData)
+      ) {
         headers['Content-Type'] = 'application/json';
-    }
-    
-    const res = await fetch(url, { ...options, headers });
-    if (res.status === 401) {
-      logout(); // Auto logout on 401
-      throw new Error('Session expired');
-    }
-    return res;
-  };
+      }
+
+      const res = await fetch(url, { ...options, headers });
+      if (res.status === 401) {
+        setToken(null);
+        throw new Error('Session expired');
+      }
+      return res;
+    },
+    [token],
+  );
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, token, login, register, logout, authFetch }}>
+    <AuthContext.Provider
+      value={{ isAuthenticated, token, login, register, logout, authFetch }}
+    >
       {children}
     </AuthContext.Provider>
   );

@@ -35,3 +35,13 @@ class Task(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     owner = relationship("User", back_populates="tasks")
+
+
+class TaskSource(Base):
+    """Keep the original action link through edits without altering existing task rows."""
+    __tablename__ = "task_sources"
+
+    task_id = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
+    meeting_id = Column(Integer, ForeignKey("meetings.id", ondelete="CASCADE"), nullable=False, index=True)
+    source_line = Column(Integer, nullable=False)
+    original = Column(Text, nullable=False)

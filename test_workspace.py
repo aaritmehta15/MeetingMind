@@ -33,10 +33,23 @@ class Workspace(unittest.TestCase):
             self.assertEqual(client.post("/api/audio", content=b"invalid").status_code, 422)
             with patch("audio_ingest.MAX_BYTES", 1):
                 self.assertEqual(client.post("/api/audio", content=b"xx").status_code, 413)
+            action = {"meeting_id": saved.json()["id"], "source_line": 1, "description": "Send it"}
+            task = client.post("/api/tasks", json=action).json()
+            self.assertEqual(task["id"], client.post("/api/tasks", json=action).json()["id"])
+            edited = client.put("/api/tasks/"+str(task["id"]), json={"description":"Send report"}).json()
+            self.assertEqual(edited["original"], "Send it")
+            self.assertEqual(client.get("/api/tasks").json()[0]["meeting_id"], saved.json()["id"])
+            first = client.headers["Authorization"]
             register("second")
+            self.assertEqual(client.post("/api/tasks", json=action).status_code, 404)
+            self.assertEqual(client.get("/api/tasks").json(), [])
             self.assertEqual(client.post(url+"/minutes", json={"provider":"groq"}).status_code, 404)
             self.assertEqual(client.delete(url).status_code, 404)
             self.assertEqual(client.post("/api/corpus/build",json={"folder":".."}).status_code,400)
+
+            client.headers["Authorization"] = first
+            self.assertEqual(client.delete(url).status_code, 200)
+            self.assertIsNone(client.get("/api/tasks").json()[0]["meeting_id"])
 
     def test_review(self):
         action = dict(kind="action", text="Send it", line=1, quote=TEXT, owner="Maya", due="Tuesday")

@@ -1,0 +1,64 @@
+"""Run the browser regression suite against a disposable loopback API."""
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import uvicorn
+
+root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root))
+os.chdir(root)
+
+
+def verify(folder):
+    os.environ.update(
+        DATABASE_URL="sqlite:///" + str(Path(folder) / "browser.db"),
+        INVITE_CODE="test-invite",
+        ENABLE_DEMO="0",
+        GROQ_API_KEY="dummy",
+        GEMINI_API_KEY="",
+        LLM_PROVIDER="groq",
+    )
+    from api import app, engine
+    import minutes
+
+    def reply(provider, system, message, schema):
+        if schema is minutes.Review:
+            return minutes.Review(keep=[0])
+        asking = bool(json.loads(message)["question"])
+        return minutes.Draft(items=[{
+            "kind": "answer" if asking else "action",
+            "text": "Friday" if asking else "Send the report",
+            "line": 1, "quote": "Mira: I will send the report by Friday.",
+            "owner": "Mira", "due": "Friday",
+        }])
+
+    minutes.call_llm_json = reply
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        base = "http://127.0.0.1:" + str(sock.getsockname()[1])
+        server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+        worker = threading.Thread(target=server.run, kwargs={"sockets": [sock]})
+        worker.start()
+        try:
+            while not server.started:
+                if not worker.is_alive():
+                    raise RuntimeError("Test server failed to start")
+                time.sleep(0.05)
+            subprocess.run(["node", "frontend/tests/workspace.mjs", base], check=True)
+        finally:
+            server.should_exit = True
+            worker.join()
+            engine.dispose()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        verify(folder)

@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 from audio_ingest import router as audio_router
 from minutes import Minutes, router as minutes_router
 from database import engine, Base, get_db
-from models import User, Meeting, Task
+from models import User, Meeting, Task, TaskSource
 from auth import get_password_hash, verify_password, create_access_token, get_current_user
 
 from extractor import run_extraction
@@ -92,16 +92,18 @@ class MeetingCreate(BaseModel):
     transcript_text: str = Field(min_length=1, max_length=120000, pattern=r"\S")
 
 class TaskCreate(BaseModel):
+    meeting_id: int | None = None
+    source_line: int | None = Field(default=None, ge=1)
     description: str = Field(min_length=1, max_length=500)
     deadline: str | None = Field(default=None, max_length=255)
 
 class TaskUpdate(BaseModel):
-    description: str | None = None
-    deadline: str | None = None
+    description: str | None = Field(default=None, min_length=1, max_length=500)
+    deadline: str | None = Field(default=None, max_length=255)
     done: int | None = Field(default=None, ge=0, le=1)
 
 class MeetingRename(BaseModel):
-    title: str
+    title: str = Field(min_length=1, max_length=255, pattern=r"\S")
 
 class ExtractRequest(BaseModel):
     transcript: str | None = Field(default=None, max_length=120000)
@@ -238,6 +240,7 @@ def delete_meeting(meeting_id: int, db: Session = Depends(get_db), current_user:
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")
     db.query(Minutes).filter_by(meeting_id=meeting_id).delete()
+    db.query(TaskSource).filter_by(meeting_id=meeting_id).delete()
     db.delete(meeting)
     db.commit()
     return {"status": "deleted"}
@@ -246,10 +249,33 @@ def delete_meeting(meeting_id: int, db: Session = Depends(get_db), current_user:
 
 @app.get("/api/tasks")
 def get_tasks(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return db.query(Task).filter(Task.user_id == current_user.id).order_by(Task.created_at.asc()).all()
+    rows = db.query(Task, TaskSource).outerjoin(TaskSource).filter(
+        Task.user_id == current_user.id).order_by(Task.created_at.asc()).all()
+    return [task_view(task, source) for task, source in rows]
+
+
+def task_view(task, source):
+    return {"id": task.id, "description": task.description, "deadline": task.deadline,
+            "done": task.done, "created_at": task.created_at, "user_id": task.user_id,
+            "meeting_id": source.meeting_id if source else None,
+            "source_line": source.source_line if source else None,
+            "original": source.original if source else None}
+
 
 @app.post("/api/tasks")
 def create_task(task_data: TaskCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if task_data.meeting_id is not None:
+        meeting = db.query(Meeting).filter_by(id=task_data.meeting_id, user_id=current_user.id).first()
+        if not meeting:
+            raise HTTPException(404, "Meeting not found")
+        if not task_data.source_line or task_data.source_line > len(meeting.transcript_text.splitlines()):
+            raise HTTPException(422, "Choose a transcript line.")
+        existing = db.query(Task, TaskSource).join(TaskSource).filter(
+            Task.user_id == current_user.id, TaskSource.meeting_id == meeting.id,
+            TaskSource.source_line == task_data.source_line,
+            TaskSource.original == task_data.description).first()
+        if existing:
+            return task_view(*existing)
     task = Task(
         user_id=current_user.id,
         description=task_data.description,
@@ -257,9 +283,14 @@ def create_task(task_data: TaskCreate, current_user: User = Depends(get_current_
         done=0
     )
     db.add(task)
+    source = None
+    if task_data.meeting_id is not None:
+        db.flush()
+        source = TaskSource(task_id=task.id, meeting_id=meeting.id,
+                            source_line=task_data.source_line, original=task.description)
+        db.add(source)
     db.commit()
-    db.refresh(task)
-    return task
+    return task_view(task, source)
 
 @app.put("/api/tasks/{task_id}")
 def update_task(task_id: int, task_data: TaskUpdate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -275,14 +306,14 @@ def update_task(task_id: int, task_data: TaskUpdate, current_user: User = Depend
         task.done = task_data.done
         
     db.commit()
-    db.refresh(task)
-    return task
+    return task_view(task, db.get(TaskSource, task.id))
 
 @app.delete("/api/tasks/{task_id}")
 def delete_task(task_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     task = db.query(Task).filter(Task.id == task_id, Task.user_id == current_user.id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
+    db.query(TaskSource).filter_by(task_id=task_id).delete()
     db.delete(task)
     db.commit()
     return {"status": "deleted"}

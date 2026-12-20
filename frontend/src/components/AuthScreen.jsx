@@ -1,37 +1,217 @@
 import { useState } from 'react';
-import { AudioLines, ArrowRight } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import {
+  ArrowRight,
+  AudioLines,
+  ChevronRight,
+  CircleDashed,
+  FileText,
+  Code2,
+  Quote,
+} from 'lucide-react';
+import { useAuth } from '../context/hooks';
+import { sample } from '../sample';
 
-export default function AuthScreen({invite}) {
+export default function AuthScreen({ invite, onDemo, mode, setMode, offline }) {
   const { login, register } = useAuth();
-  const [newUser, setNew] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const signup = mode === 'register';
   async function submit(event) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     setBusy(true);
     try {
-      await (newUser ? register : login)(data.get('username').trim(),data.get('password'),data.get('invite') || '');
-    } catch(err) { setError(err.message); setBusy(false); }
+      await (signup ? register : login)(
+        data.get('username').trim(),
+        data.get('password'),
+        data.get('invite') || '',
+      );
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
   }
-  return <main className="mm mm-login">
-    <section>
-      <strong className="mm-logo"><AudioLines/>MeetingMind</strong>
-      <h1>From conversation<br/>to <em>follow-through.</em></h1>
-      <p>Record a meeting, check decisions against the transcript and turn commitments into tasks.</p>
-      <div className="mm-wave" aria-hidden="true">{Array.from({length:68},(_,i)=>
-        <i key={i} style={{height: 6+Math.abs(Math.sin(i*.21)*Math.cos(i*.49))*82}}/>)}</div>
-    </section>
-    <form className="mm-card" onSubmit={submit}>
-      <h2>{newUser?'Create your account':'Welcome back'}</h2>
-      <label>Username<input required name="username" autoComplete="username" maxLength={50}/></label>
-      <label>Password<input required name="password" type="password" minLength={newUser ? 8 : 1}
-        autoComplete={newUser?'new-password':'current-password'} placeholder={newUser?'At least 8 characters':''}/></label>
-      {newUser && invite && <label>Invite code<input required type="password" name="invite"/></label>}
-      {error && <p role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>{newUser?'Create account':'Sign in'} <ArrowRight/></button>
-      <button type="button" disabled={busy} onClick={()=>{setNew(!newUser);setError('');}}>{newUser?'Back to sign in':'Create an account'}</button>
-    </form>
-  </main>;
+  const go = (next) => {
+    setMode(next);
+    setError('');
+  };
+  return (
+    <div className="front">
+      <header className="bar wrap">
+        <button className="brand" onClick={() => go('')}>
+          <AudioLines />
+          MeetingMind
+        </button>
+        <div className="row">
+          <a
+            className="quiet repo"
+            href="https://github.com/aaritmehta15/MeetingMind"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Code2 />
+            GitHub
+          </a>
+          <button className="outline" onClick={() => go(mode ? '' : 'login')}>
+            {mode ? 'Back' : 'Sign in'} <ArrowRight />
+          </button>
+        </div>
+      </header>
+      <main className="wrap hero">
+        <section>
+          <div className="eyebrow">
+            <span className="dot" /> Meeting assistant
+          </div>
+          <h1>
+            Leave every meeting with <em>next steps.</em>
+          </h1>
+          <p>
+            Turn recordings and notes into decisions, assigned tasks and a
+            follow-up email. Check each detail against the original
+            conversation.
+          </p>
+          <div className="row">
+            <button className="primary large" onClick={onDemo}>
+              Try the demo <ArrowRight />
+            </button>
+            <button className="quiet" onClick={() => go('register')}>
+              {invite ? 'Have an invite?' : 'Create account'}
+              <ChevronRight />
+            </button>
+          </div>
+          <small>No sign-up needed for the sample meeting.</small>
+        </section>
+        {mode ? (
+          <form className="card stack login" onSubmit={submit}>
+            <h2>{signup ? 'Create your workspace' : 'Welcome back'}</h2>
+            {signup && invite && (
+              <p>
+                Use the invite code from the workspace owner. You’ll only need
+                it at registration.
+              </p>
+            )}
+            <label>
+              Username
+              <input
+                required
+                name="username"
+                autoComplete="username"
+                minLength={signup ? 3 : 1}
+                maxLength={50}
+              />
+            </label>
+            <label>
+              Password
+              <input
+                required
+                name="password"
+                type="password"
+                minLength={signup ? 8 : 1}
+                autoComplete={signup ? 'new-password' : 'current-password'}
+                placeholder={signup ? 'At least 8 characters' : ''}
+              />
+            </label>
+            {signup && invite && (
+              <label>
+                Invite code
+                <input
+                  required
+                  type="password"
+                  name="invite"
+                  autoComplete="off"
+                />
+              </label>
+            )}
+            {(error || offline) && (
+              <p role="alert">
+                {error || 'Cannot connect. Retry later or explore the sample.'}
+              </p>
+            )}
+            <button
+              className="primary"
+              disabled={busy || offline || invite === undefined}
+            >
+              {signup ? 'Create account' : 'Sign in'} <ArrowRight />
+            </button>
+            <button
+              className="quiet"
+              type="button"
+              disabled={busy}
+              onClick={() => go(signup ? 'login' : 'register')}
+            >
+              {signup ? 'Back to sign in' : 'Create an account'}
+            </button>
+            <button className="quiet mobile" type="button" onClick={onDemo}>
+              Explore the sample instead
+            </button>
+          </form>
+        ) : (
+          <section className="preview card">
+            <div className="row spread">
+              <span className="eyebrow">
+                <FileText />
+                Sample meeting
+              </span>
+              <span className="pill">Recap</span>
+            </div>
+            <h2>{sample.title}</h2>
+            <div className="wave" aria-hidden="true">
+              {Array.from({ length: 86 }, (_, i) => (
+                <i
+                  key={i}
+                  style={{
+                    height:
+                      5 +
+                      Math.abs(Math.sin(i * 0.181) * Math.cos(i * 0.41)) * 52,
+                  }}
+                />
+              ))}
+            </div>
+            <div className="quote">
+              <Quote />
+              “We agreed to launch an invite-only beta on June 18.”
+              <small>Mira · Line 3</small>
+            </div>
+            <h3>Next steps</h3>
+            <div className="preview-task">
+              <CircleDashed />
+              Invite pilot customers <b>Nina</b>
+            </div>
+            <div className="preview-task">
+              <CircleDashed />
+              Finish iOS checks <b>Leo</b>
+            </div>
+            <button className="quiet" onClick={onDemo}>
+              Explore this meeting <ArrowRight />
+            </button>
+          </section>
+        )}
+      </main>
+      <footer className="wrap steps">
+        {[
+          [
+            '01',
+            'Bring your notes',
+            'Record your mic or import an audio or text file.',
+          ],
+          [
+            '02',
+            'Check the recap',
+            'Ask questions and jump to the exact lines.',
+          ],
+          [
+            '03',
+            'Follow through',
+            'Track tasks and edit a ready-to-share draft.',
+          ],
+        ].map(([n, t, p]) => (
+          <div key={n}>
+            <b>{n}</b>
+            <strong>{t}</strong>
+            <p>{p}</p>
+          </div>
+        ))}
+      </footer>
+    </div>
+  );
 }
