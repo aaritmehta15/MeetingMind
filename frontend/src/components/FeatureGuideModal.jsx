@@ -12,7 +12,7 @@ export const GUIDE_FEATURES = {
     icon: Sparkles,
     color: '#14b8a6',
     badge: 'Pydantic v2 + Exact Quote Verification',
-    summary: 'Transforms raw, unstructured meeting transcripts into structured, verifiable deliverables with zero hallucinations.',
+    summary: 'Transforms raw, unstructured meeting transcripts into structured, verifiable deliverables with source quote checks.',
     sections: [
       {
         heading: 'What It Does',
@@ -47,7 +47,7 @@ export const GUIDE_FEATURES = {
       },
       {
         heading: 'Under the Hood (Technology)',
-        content: 'Uses rule-based VADER sentiment intensity analysis per speaker, regex-based temporal pattern matching for deadlines and dates, word tokenization for talk-time share, and Counter statistical Bigrams for top keywords.'
+        content: 'Uses rule-based VADER sentiment intensity analysis per speaker, regex-based temporal pattern matching for deadlines and dates, word tokenization for word share, and Counter statistical Bigrams for top keywords.'
       },
       {
         heading: 'When to Use',
@@ -65,7 +65,7 @@ export const GUIDE_FEATURES = {
     subtitle: 'Multi-Step Reasoning & Acting Engine',
     icon: Brain,
     color: '#f59e0b',
-    badge: '7 Local Tools · Chain of Thought',
+    badge: '7 Local Tools · Tool activity',
     summary: 'An autonomous agent that inspects transcripts, invokes local tools, observes findings, and synthesizes grounded answers.',
     sections: [
       {
@@ -101,7 +101,7 @@ export const GUIDE_FEATURES = {
       },
       {
         heading: 'Under the Hood (Technology)',
-        content: 'Embeds child turns via sentence-transformers/all-MiniLM-L6-v2 (384 dimensions) into a FAISS IndexFlatIP index. Once a high-cosine child match is retrieved, it automatically expands to a 5-turn parent conversational context.'
+        content: 'Embeds child turns via MiniLM or a hashed token fallback (384 dimensions) into a FAISS IndexFlatIP index. Once a high-cosine child match is retrieved, it automatically expands to a 5-turn parent conversational context.'
       },
       {
         heading: 'When to Use',
@@ -146,7 +146,7 @@ export const GUIDE_FEATURES = {
     subtitle: 'Persistent Deliverables Management',
     icon: CheckSquare,
     color: '#8b5cf6',
-    badge: 'Persistent SQLite + Real-Time Sync',
+    badge: 'Saved tasks',
     summary: 'A centralized workspace for tracking, updating, and completing all action items across all meetings.',
     sections: [
       {

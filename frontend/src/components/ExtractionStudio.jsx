@@ -45,19 +45,24 @@ export default function ExtractionStudio({ userMeetings, provider, fetchUserMeet
     if (!rawText) return [];
     const lines = rawText.split('\n').filter(l => l.trim().length > 0);
     const turns = [];
-    let timeIndex = 0;
+
 
     const ignoreList = ['date', 'duration', 'participants', 'time', 'location', 'attendees', 'subject'];
     lines.forEach((line, i) => {
+      const timestamp = line.match(/^\[(\d+:\d+)\]\s*(.*)$/);
+      if (timestamp) {
+        turns.push({id:i, speaker:'Audio', time:timestamp[1], text:timestamp[2]});
+        return;
+      }
       const match = line.match(/^([A-Za-z0-9\s_-]+):\s*(.*)$/);
       if (match && !ignoreList.includes(match[1].trim().toLowerCase())) {
         turns.push({
           id: i,
           speaker: match[1].trim(),
           text: match[2].trim(),
-          time: `${Math.floor(timeIndex / 60)}:${(timeIndex % 60).toString().padStart(2, '0')}`
+          time: "Line " + (i + 1)
         });
-        timeIndex += 14;
+
       } else if (turns.length > 0) {
         turns[turns.length - 1].text += ' ' + line.trim();
       } else {
@@ -65,7 +70,7 @@ export default function ExtractionStudio({ userMeetings, provider, fetchUserMeet
           id: i,
           speaker: 'Note',
           text: line.trim(),
-          time: '0:00'
+          time: "Line " + (i + 1)
         });
       }
     });
@@ -190,18 +195,6 @@ export default function ExtractionStudio({ userMeetings, provider, fetchUserMeet
       setResult(data);
       setIntelTab('brief');
 
-      if (data.action_items && data.action_items.length > 0) {
-        for (const action of data.action_items) {
-          await authFetch('/api/tasks', {
-            method: 'POST',
-            body: JSON.stringify({
-              description: action.description,
-              deadline: action.deadline || null
-            })
-          });
-        }
-        window.dispatchEvent(new Event('tasks-updated'));
-      }
     } catch (err) {
       alert('Error extracting: ' + err.message);
     } finally {
@@ -211,16 +204,16 @@ export default function ExtractionStudio({ userMeetings, provider, fetchUserMeet
 
   const generateFollowupEmail = (type = 'executive') => {
     if (!result) return '';
-    const actions = (result.action_items || []).map(a => `• ${a.description} (Owner: ${a.owner || 'Unassigned'}${a.deadline ? ` | Due: ${a.deadline}` : ''})`).join('\n');
-    const decisions = (result.decisions || []).map(d => `• ${d.description}`).join('\n');
+    const actions = (result.action_items || []).filter(x=>x.accepted).map(a => `• ${a.description} (Owner: ${a.owner || 'Unassigned'}${a.deadline ? ` | Due: ${a.deadline}` : ''})`).join('\n');
+    const decisions = (result.decisions || []).filter(x=>x.accepted).map(d => `• ${d.description}`).join('\n');
     const meetingTitle = selectedMeetingId ? userMeetings?.find(m => String(m.id) === String(selectedMeetingId))?.title : null;
     const title = meetingTitle || 'Sync Session';
     
     if (type === 'executive') {
-      return `Subject: Meeting Summary & Action Items: ${title}\n\nHi Team,\n\nHere is the executive summary and commitments verified from today's meeting:\n\n📋 Executive Summary:\n${result.summary}\n\n✅ Key Decisions Agreed:\n${decisions || '• No explicit formal decisions recorded.'}\n\n🚀 Action Items & Commitments:\n${actions || '• No action items recorded.'}\n\nBest regards,\nMeetingMind Intelligence Engine`;
+      return `Subject: Meeting Summary & Action Items: ${title}\n\nHi Team,\n\nHere is the executive summary and proposed commitments from today's meeting:\n\n📋 Executive Summary:\n${result.summary}\n\n✅ Key Decisions Agreed:\n${decisions || '• No explicit formal decisions recorded.'}\n\n🚀 Action Items & Commitments:\n${actions || '• No action items recorded.'}\n\nBest regards,\nMeetingMind Intelligence Engine`;
     } 
     else if (type === 'action') {
-      return `Subject: Action Required: Tasks from ${title}\n\nTeam,\n\nPlease see the verified action items from our recent meeting:\n\n🚀 Action Items:\n${actions || '• No action items recorded.'}\n\nPlease update your status as tasks are completed.\n\nThanks,\nMeetingMind`;
+      return `Subject: Action Required: Tasks from ${title}\n\nTeam,\n\nPlease see the quote-backed action items from our recent meeting:\n\n🚀 Action Items:\n${actions || '• No action items recorded.'}\n\nPlease update your status as tasks are completed.\n\nThanks,\nMeetingMind`;
     }
     else if (type === 'client') {
       return `Subject: Following up on our meeting: ${title}\n\nHi [Client Name],\n\nIt was great speaking today. Here is a brief recap of our discussion:\n\nOverview:\n${result.summary}\n\nDecisions made:\n${decisions || '• We agreed to review the outstanding items offline.'}\n\nOur next steps:\n${actions || '• We will reach out shortly with further updates.'}\n\nBest regards,\n[Your Name]`;
@@ -253,10 +246,10 @@ export default function ExtractionStudio({ userMeetings, provider, fetchUserMeet
             <h2 style={{ fontSize: '1.35rem', fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-main)', margin: 0 }}>
               Extraction Studio
             </h2>
-            <span className="badge badge-verified" title="Verifies that every extracted task or decision exists word-for-word in the actual transcript without hallucinations">
+            <span className="badge badge-verified" title="Checks whether quoted evidence occurs in the transcript. Review the interpretation.">
               <ShieldCheck size={13} /> Citation-Verified
             </span>
-            <span className="badge badge-primary" title="Uses strict Pydantic v2 schema enforcement to guarantee deterministic structured JSON output">
+            <span className="badge badge-primary" title="Uses strict Pydantic v2 schema enforcement to guarantee structured JSON output">
               Pydantic v2 Grounding
             </span>
             <button
@@ -567,7 +560,7 @@ export default function ExtractionStudio({ userMeetings, provider, fetchUserMeet
               <div style={{ padding: '12px 18px', borderTop: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                   <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Speaker Talk-Time Distribution
+                    Speaker Word share
                   </span>
                   <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
                     {speakerStats.length} speakers
@@ -646,7 +639,7 @@ export default function ExtractionStudio({ userMeetings, provider, fetchUserMeet
                 Grounded Meeting Intelligence
               </h3>
               <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', maxWidth: '420px', lineHeight: 1.6, marginBottom: '24px' }}>
-                Extract verified action items with assigned owners, exact deadlines, and verbatim dialogue citations.
+                Extract quote-backed action items with assigned owners, exact deadlines, and verbatim dialogue citations.
               </p>
 
               {/* 3 Step Cards */}
@@ -900,10 +893,25 @@ export default function ExtractionStudio({ userMeetings, provider, fetchUserMeet
                         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
                           <p style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', flex: 1, margin: 0, lineHeight: 1.45 }}>
                             {action.description}
+                            {action.accepted && <button className="btn btn-secondary" onClick={async e=>{
+                              const button=e.currentTarget;
+                              button.disabled=true;
+                              try {
+                                const res=await authFetch('/api/tasks',{method:'POST',body:JSON.stringify({
+                                  description:[action.owner,action.description].filter(Boolean).join(' - '),
+                                  deadline:action.deadline || null
+                                })});
+                                if (!res.ok) throw Error();
+                                button.textContent='Added';
+                              } catch {
+                                button.disabled=false;
+                                alert('Could not add task.');
+                              }
+                            }}>Add task</button>}
                           </p>
                           <span className={`badge ${action.accepted ? 'badge-verified' : 'badge-rejected'}`}>
                             {action.accepted ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                            <span>{action.accepted ? 'Verbatim Cited' : 'Hallucinated'}</span>
+                            <span>{action.accepted ? 'Verbatim Cited' : 'Unverified'}</span>
                           </span>
                         </div>
 
@@ -953,9 +961,9 @@ export default function ExtractionStudio({ userMeetings, provider, fetchUserMeet
                           <p style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', margin: 0, lineHeight: 1.45 }}>
                             {dec.description}
                           </p>
-                          <span className="badge badge-verified">
-                            <CheckCircle2 size={12} />
-                            <span>Agreed</span>
+                          <span className={dec.accepted ? "badge badge-verified" : "badge badge-rejected"}>
+                            {dec.accepted ? <CheckCircle2 size={12}/> : <XCircle size={12}/>}
+                            <span>{dec.accepted ? 'Quote matched' : 'Unverified'}</span>
                           </span>
                         </div>
                         {dec.evidence_quote && (

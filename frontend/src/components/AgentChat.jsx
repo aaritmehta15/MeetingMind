@@ -10,7 +10,7 @@ import MarkdownAnswer from './MarkdownAnswer';
 const ALL_TOOLS = [
   { id: 'rag_search',         name: 'RAG Search',      icon: Search,      color: '#14b8a6', badge: 'Vector',  desc: 'Hierarchical 5-turn conversational context search' },
   { id: 'sentiment_analyzer', name: 'Sentiment',       icon: Smile,       color: '#ec4899', badge: 'VADER',   desc: 'Speaker emotional tone and meeting mood' },
-  { id: 'speaker_stats',      name: 'Speaker Stats',   icon: Users,       color: '#8b5cf6', badge: 'NLP',     desc: 'Talk-time distribution, turn count, questions' },
+  { id: 'speaker_stats',      name: 'Speaker Stats',   icon: Users,       color: '#8b5cf6', badge: 'NLP',     desc: 'Word share distribution, turn count, questions' },
   { id: 'timeline_extractor', name: 'Timeline',        icon: Calendar,    color: '#f97316', badge: 'Regex',   desc: 'Explicit dates, deadlines, and time anchors' },
   { id: 'keyword_frequency',  name: 'Keywords',        icon: Hash,        color: '#06b6d4', badge: 'TF',      desc: 'Top recurring terms and bigrams' },
   { id: 'calculator',         name: 'Calculator',      icon: Calculator,  color: '#f59e0b', badge: 'Safe AST',desc: 'Arithmetic for budgets and metrics' },
@@ -149,7 +149,7 @@ export default function AgentChat({ userMeetings, examples, provider }) {
               Autonomous ReAct Agent
             </h2>
             <span className="badge badge-primary" style={{ fontSize: '0.7rem' }}>
-              Thought → Action → Observe Loop
+              Request → Action → Observe Loop
             </span>
             <span className="badge badge-verified" style={{ fontSize: '0.7rem' }}>
               {enabledTools.size}/{ALL_TOOLS.length} Instant Tools
@@ -437,7 +437,7 @@ export default function AgentChat({ userMeetings, examples, provider }) {
                 Executing ReAct Loop
               </h4>
               <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', maxWidth: '360px', lineHeight: 1.5 }}>
-                Thought → Tool Dispatch → Observation → Synthesis
+                Request → Tool Dispatch → Observation → Synthesis
               </p>
             </div>
           )}
@@ -487,7 +487,7 @@ export default function AgentChat({ userMeetings, examples, provider }) {
                     </span>
                   </div>
                   <span style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
-                    Chain of Thought Audit
+                    Tool activity
                   </span>
                 </div>
 
@@ -553,11 +553,11 @@ export default function AgentChat({ userMeetings, examples, provider }) {
                         {/* Step Details Body */}
                         {isExpanded && (
                           <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border-subtle)', background: 'var(--bg-card)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                            {/* Thought */}
+                            {/* Request */}
                             {step.thought && (
                               <div>
                                 <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#f59e0b', textTransform: 'uppercase', marginBottom: '4px' }}>
-                                  Thought:
+                                  Operation:
                                 </div>
                                 <div style={{ fontSize: '0.8rem', color: 'var(--text-main)', lineHeight: 1.5, fontStyle: 'italic' }}>
                                   "{step.thought}"

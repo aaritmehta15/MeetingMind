@@ -104,20 +104,20 @@ class MeetingRename(BaseModel):
     title: str
 
 class ExtractRequest(BaseModel):
-    transcript: str | None = None
+    transcript: str | None = Field(default=None, max_length=120000)
     meeting_id: int | None = None
     provider: str = "groq"
 
 class SearchRequest(BaseModel):
-    transcript: str | None = None
+    transcript: str | None = Field(default=None, max_length=120000)
     meeting_id: int | None = None
     query: str
     k: int = Field(default=5, ge=1, le=50)
 
 class AskRequest(BaseModel):
-    transcript: str | None = None
+    transcript: str | None = Field(default=None, max_length=120000)
     meeting_id: int | None = None
-    question: str
+    question: str = Field(min_length=1, max_length=1500)
     provider: str = "groq"
     enabled_tools: list[str] | None = None
 
@@ -125,20 +125,19 @@ class CorpusBuildRequest(BaseModel):
     folder: str = "examples"
 
 class CorpusAskRequest(BaseModel):
-    question: str
+    question: str = Field(min_length=1, max_length=1500)
     provider: str = "groq"
     k: int = Field(default=5, ge=1, le=50)
     selected_meetings: list[Any] | None = None
 
 class AnalyzeRequest(BaseModel):
-    transcript: str | None = None
+    transcript: str | None = Field(default=None, max_length=120000)
     meeting_id: int | None = None
 
 
 
 @app.get("/health")
 @app.get("/v2/health")
-@app.get("/")
 def health_check():
     return {"status": "ok", "app": "MeetingMind"}
 
@@ -151,7 +150,7 @@ def get_status():
         "default_provider": os.getenv("LLM_PROVIDER", "groq"),
         "groq_model": os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b"),
         "gemini_model": os.getenv("GEMINI_MODEL", "gemini-2.0-flash"),
-        "embedding_model": "sentence-transformers/all-MiniLM-L6-v2 (384-dim)",
+        "embedding_model": "MiniLM when installed, otherwise hashed tokens (384-dim)",
         "vector_engine": "FAISS-CPU IndexFlatIP (Cosine Similarity)",
         "citation_guard": "Verbatim Substring Validation (Citation-Verified)"
     }
@@ -183,6 +182,8 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
     invite = os.getenv("INVITE_CODE")
     if invite and not secrets.compare_digest(user.invite.encode(), invite.encode()):
         raise HTTPException(403, "A valid workspace invite code is required.")
+    if user.username.strip() == "demo":
+        raise HTTPException(400, "Choose another username.")
     if not 3 <= len(user.username.strip()) <= 50 or not 8 <= len(user.password.encode()) <= 72:
         raise HTTPException(422, "Use a 3-50 character username and an 8-72 byte password.")
     db_user = db.query(User).filter(User.username == user.username).first()
@@ -199,7 +200,7 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
 @app.post("/api/auth/login", response_model=Token)
 def login(user: UserLogin, db: Session = Depends(get_db)):
     db_user = db.query(User).filter(User.username == user.username).first()
-    if (user.username == "demo" and os.getenv("RENDER")) or not db_user or not verify_password(user.password, db_user.hashed_password):
+    if (user.username == "demo" and (os.getenv("RENDER") or os.getenv("ENABLE_DEMO") != "1")) or not db_user or not verify_password(user.password, db_user.hashed_password):
         raise HTTPException(status_code=401, detail="Incorrect username or password")
     access_token = create_access_token(data={"sub": db_user.username})
     return {"access_token": access_token, "token_type": "bearer"}
@@ -557,6 +558,8 @@ def analyze_endpoint(req: AnalyzeRequest, current_user: User = Depends(get_curre
             break
 
     # ── 5. Citation Health Score ──────────────────────────────────────────────
+    if not speakers_out:
+        meeting_tone = "No speaker labels"
     # Rough measure: ratio of lines with proper "Speaker: text" format
     all_lines      = [l.strip() for l in t.split("\n") if l.strip()]
     formatted_lines = [l for l in all_lines if re.match(r"^[A-Za-z0-9_\-\s]{1,40}:\s*.+", l)]
@@ -574,7 +577,7 @@ def analyze_endpoint(req: AnalyzeRequest, current_user: User = Depends(get_curre
         "timeline":         timeline,
         "citation_health":  citation_score,
         "stats": {
-            "total_words":    total_words,
+            "total_words":    total_words if speakers_out else len(re.sub(r"\[\d+:\d+\]", "", t).split()),
             "total_turns":    sum(v["turns"] for v in speaker_data.values()),
             "num_speakers":   len(speaker_data),
             "timeline_count": len(timeline),
@@ -713,6 +716,13 @@ def get_benchmark():
         raise
     except Exception as e:
         raise HTTPException(502, "Processing failed. Check the input and provider settings.") from e
+
+
+if Path("frontend/dist/index.html").is_file():
+    from fastapi.staticfiles import StaticFiles
+    app.mount("/", StaticFiles(directory="frontend/dist", html=True), name="frontend")
+else:
+    app.get("/")(health_check)
 
 
 if __name__ == "__main__":

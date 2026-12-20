@@ -81,7 +81,7 @@ export default function Header({ status, provider, onProviderChange }) {
             borderRadius: 'var(--radius-full)',
             cursor: 'help'
           }}
-          title="Verbatim Citation Guard: Validates that all extracted action items and decisions match actual transcript quotes with zero hallucinations"
+          title="Verbatim Citation Guard: Validates that all extracted action items and decisions match actual transcript quotes with source quote checks"
         >
           <ShieldCheck size={14} />
           <span>Citation Guard Active</span>

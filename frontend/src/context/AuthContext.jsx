@@ -31,11 +31,11 @@ export function AuthProvider({ children }) {
     setToken(data.access_token);
   };
 
-  const register = async (username, password) => {
+  const register = async (username, password, invite) => {
     const res = await fetch('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, invite }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'Registration failed');

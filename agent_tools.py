@@ -52,7 +52,7 @@ def make_rag_search_tool(idx) -> Tool:
 
     def _rag_search(args: dict) -> str:
         query = str(args.get("query", ""))
-        k = int(args.get("k", 3))
+        k = max(1, min(8, int(args.get("k", 3))))
         results = idx.search(query, k=k)
         if not results:
             return "No relevant excerpts found for this query."
@@ -185,6 +185,8 @@ def make_calculator_tool() -> Tool:
                 raise ValueError(f"Unsafe expression: {ast.dump(node)}")
 
         try:
+            if len(expression) > 160 or "**" in expression:
+                return "Error: use a short arithmetic expression without powers."
             tree = ast.parse(expression, mode="eval")
             result = _eval(tree.body)
             return f"Result of `{expression}` = {result}"
@@ -390,7 +392,7 @@ def make_speaker_stats_tool(transcript_text: str) -> Tool:
             share = (d["words"] / max(total_words, 1)) * 100
             lines_out.append(
                 f"Speaker: {speaker}\n"
-                f"  Talk share: {share:.1f}% ({d['words']} words across {d['turns']} turns)\n"
+                f"  Word share: {share:.1f}% ({d['words']} words across {d['turns']} turns)\n"
                 f"  Questions asked: {d['questions']}\n"
                 f"  Interruptions: {d['interruptions']}"
             )
@@ -412,7 +414,7 @@ def make_speaker_stats_tool(transcript_text: str) -> Tool:
         name="speaker_stats",
         description=(
             "Compute detailed participation statistics for each meeting participant — "
-            "talk time share (%), word count, number of turns, questions asked, and interruptions. "
+            "word share (%), word count, number of turns, questions asked, and interruptions. "
             "Pure Python, zero API calls, instant results. "
             "Use when asked: 'Who dominated the meeting?', 'Who asked the most questions?', 'What percentage did X speak?'"
         ),

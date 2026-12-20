@@ -151,7 +151,7 @@ export default function MeetingAnalytics({ userMeetings, fetchUserMeetings }) {
             <span className="badge badge-verified" style={{ fontSize: '0.7rem' }}>Zero LLM Cost</span>
           </h2>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
-            Sentiment • Speaker Stats • Keywords • Timeline • Citation Health — all computed locally in &lt; 500ms.
+            Sentiment • Speaker Stats • Keywords • Timeline • Labeled lines — computed on the server.
           </p>
         </div>
         <div style={{
@@ -305,7 +305,7 @@ export default function MeetingAnalytics({ userMeetings, fetchUserMeetings }) {
                   Select a sample transcript or paste your own, then click <strong>Run Full Intelligence Analysis</strong> to see the instant dashboard.
                 </p>
                 <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap', marginTop: '16px' }}>
-                  {['VADER Sentiment', 'Speaker Stats', 'TF Keywords', 'Timeline', 'Citation Score'].map(l => (
+                  {['VADER Sentiment', 'Speaker Stats', 'TF Keywords', 'Timeline', 'Labeled lines'].map(l => (
                     <span key={l} style={{ fontSize: '0.68rem', padding: '3px 9px', borderRadius: 'var(--radius-full)', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', color: 'var(--text-muted)' }}>{l}</span>
                   ))}
                 </div>
@@ -319,7 +319,7 @@ export default function MeetingAnalytics({ userMeetings, fetchUserMeetings }) {
               <div style={{ textAlign: 'center' }}>
                 <p style={{ fontWeight: 800, fontSize: '1.1rem' }}>Running 5 Analysis Engines</p>
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '6px' }}>
-                  VADER NLP → Speaker Stats → TF Keywords → Timeline → Citation Guard
+                  VADER NLP → Speaker Stats → TF Keywords → Timeline → Labeled lines
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '6px' }}>
@@ -338,7 +338,7 @@ export default function MeetingAnalytics({ userMeetings, fetchUserMeetings }) {
                 <StatCard icon={Users}      label="Participants"  value={data.stats.num_speakers}   color="#14b8a6" />
                 <StatCard icon={MessageSquare} label="Total Turns"  value={data.stats.total_turns}   color="#f97316" />
                 <StatCard icon={Calendar}   label="Time Refs"    value={data.stats.timeline_count} color="#8b5cf6" />
-                <StatCard icon={ShieldCheck} label="Citation Health" value={`${data.citation_health}%`}
+                <StatCard icon={ShieldCheck} label="Labeled lines" value={`${data.citation_health}%`}
                   color={data.citation_health > 80 ? '#10b981' : data.citation_health > 50 ? '#f59e0b' : '#f43f5e'}
                   sub="Well-structured transcript" />
               </div>
@@ -346,9 +346,9 @@ export default function MeetingAnalytics({ userMeetings, fetchUserMeetings }) {
               {/* ── Row 1: Speaker Stats + Sentiment ─────────────────── */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
 
-                {/* Speaker Talk-Time */}
+                {/* Speaker Word share */}
                 <div className="glass-panel" style={{ padding: '20px' }}>
-                  <SectionHeader icon={Users} title="Speaker Participation" color="#14b8a6" badge="Talk-Time %" />
+                  <SectionHeader icon={Users} title="Speaker Participation" color="#14b8a6" badge="Word share %" />
                   {data.speakers.length === 0 && (
                     <p style={{ fontSize: '0.8rem', color: 'var(--text-dim)' }}>No parseable speaker turns found.</p>
                   )}
@@ -522,7 +522,7 @@ export default function MeetingAnalytics({ userMeetings, fetchUserMeetings }) {
                 </div>
               </div>
 
-              {/* ── Citation Health Banner ─────────────────────────── */}
+              {/* ── Labeled lines Banner ─────────────────────────── */}
               <div className="glass-panel" style={{
                 padding: '16px 22px',
                 borderLeft: `4px solid ${data.citation_health > 80 ? '#10b981' : data.citation_health > 50 ? '#f59e0b' : '#f43f5e'}`
@@ -542,9 +542,6 @@ export default function MeetingAnalytics({ userMeetings, fetchUserMeetings }) {
                           : 'Low — many lines lack "Speaker: text" format. Extraction quality may be impacted.'}
                       </div>
                     </div>
-                  </div>
-                  <div style={{ fontSize: '2.2rem', fontWeight: 900, color: data.citation_health > 80 ? '#10b981' : data.citation_health > 50 ? '#f59e0b' : '#f43f5e' }}>
-                    {data.citation_health > 80 ? 'A+' : data.citation_health > 60 ? 'B' : 'C'}
                   </div>
                 </div>
               </div>

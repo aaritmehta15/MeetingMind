@@ -51,3 +51,35 @@ class Workspace(unittest.TestCase):
         with patch("minutes.call_llm_json", return_value=Draft(items=[])):
             result = run_minutes(TEXT, Request(provider="groq", question="Budget?"))
         self.assertEqual(result["items"], [])
+
+    def test_agent_loop(self):
+        from agent import run_agent_with_steps, Step
+        steps = [Step(tool="calculator", args={"expression":"9+6"}),
+                 Step(tool="finish", answer="15")]
+        with patch("agent.call_llm_json", side_effect=steps):
+            result = run_agent_with_steps(TEXT, "9+6", "groq", ["calculator"])
+        self.assertEqual(result["answer"], "15")
+        self.assertIn("15", result["steps"][0]["tool_result"])
+
+    def test_disabled_tool(self):
+        from agent import run_agent_with_steps, Step
+        with patch("agent.call_llm_json", return_value=Step(tool="rag_search", args={"query":"report"})):
+            result = run_agent_with_steps(TEXT, "Owner?", "groq", ["calculator"])
+        self.assertEqual(len(result["steps"]), 1)
+        self.assertIn("disabled",result["steps"][0]["tool_result"])
+        self.assertNotIn("Maya",result["answer"])
+
+    def test_timestamp_retrieval(self):
+        from rag_index import HierarchicalRAGIndex
+        with patch("rag_index._model", False):
+            index = HierarchicalRAGIndex()
+            index.build("[00:00] approved design\n[00:08] Maya will send report")
+            self.assertIn("Maya", index.search("report", k=1)[0].child_text)
+
+    def test_multi_part(self):
+        source = "words " * 1800 + "\n" + "extra " * 1600 + "\n" + TEXT
+        draft = Draft(items=[dict(kind="action", text="Send it", line=3, quote=TEXT)])
+        with patch("minutes.call_llm_json", side_effect=[Draft(items=[]),draft,Review(keep=[0])]):
+            result = run_minutes(source,Request(provider="groq"))
+        self.assertEqual(result["parts"],2)
+        self.assertEqual(result["items"][0]["line"],3)

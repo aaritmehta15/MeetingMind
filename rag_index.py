@@ -78,7 +78,7 @@ def _split_into_turns(transcript_text: str) -> list[str]:
         if not line:
             continue
         # New speaker turn (matches "Name: text" or "Name (role): text")
-        if re.match(r"^[\w\s\(\)]+:\s+.+", line):
+        if re.match(r"^\[\d+:\d+\]", line) or re.match(r"^[\w\s\(\)]+:\s+.+", line):
             if current_turn:
                 turns.append(" ".join(current_turn))
             current_turn = [line]

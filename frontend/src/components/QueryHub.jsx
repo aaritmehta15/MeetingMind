@@ -17,7 +17,7 @@ export default function QueryHub({ userMeetings, fetchUserMeetings, provider, on
       icon: BarChart2,
       badge: 'Local CPU',
       color: '#14b8a6',
-      desc: 'Sentiment, talk-time shares, keywords & timeline computed instantly on CPU with zero API latency'
+      desc: 'Sentiment, word shares, keywords & timeline computed instantly on CPU with zero API latency'
     },
     {
       id: 'agent',

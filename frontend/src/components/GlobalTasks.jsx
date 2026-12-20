@@ -108,8 +108,15 @@ export default function GlobalTasks({ onOpenGuide }) {
   };
 
   const handleAddToCalendar = (task) => {
-    const now = new Date();
-    now.setMinutes(now.getMinutes() + 15);
+    const input = window.prompt("Confirm the start in local time (YYYY-MM-DD HH:MM). " +
+      (task.deadline ? "Deadline from notes: " + task.deadline : ""));
+    if (!input) return;
+    const now = new Date(input.replace(" ", "T"));
+    if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(input) || Number.isNaN(now.getTime()) ||
+        new Date(now.getTime() - now.getTimezoneOffset()*60000).toISOString().slice(0,16) !== input.replace(" ", "T")) {
+      window.alert("Enter a valid date and time.");
+      return;
+    }
     const start = now.toISOString().replace(/-|:|\.\d\d\d/g, '');
     const later = new Date(now.getTime() + 60 * 60 * 1000);
     const end = later.toISOString().replace(/-|:|\.\d\d\d/g, '');
