@@ -15,7 +15,7 @@ const p = await browser.newPage({
   viewport: { width: 1360, height: 900 },
   colorScheme: 'light',
 });
-p.setDefaultTimeout(4500);
+p.setDefaultTimeout(7500);
 const errors = [];
 p.on('pageerror', (e) => errors.push(e.message));
 const requests = [];
@@ -23,7 +23,14 @@ p.on('request', (r) => {
   if (r.url().includes('/api/')) requests.push(r.url().split('/api/')[1]);
 });
 const click = (name) => p.getByRole('button', { name, exact: true }).click();
+const launch = (key) => p.locator('.launch').filter({ hasText: key }).click();
+const leave = async () => {
+  p.once('dialog', (dialog) => dialog.accept());
+  await click('Exit');
+  await p.locator('.scene').waitFor();
+};
 const shot = async (name) => {
+  await p.evaluate(() => document.fonts.ready);
   if (process.env.SCREENSHOTS)
     await p.screenshot({
       path: join(process.env.SCREENSHOTS, name + '.png'),
@@ -43,7 +50,25 @@ try {
     await p.locator('body').innerText(),
     /test a feature|test parent-child|demo library|explore all demos|try live ai/i,
   );
-  await click('Open launch review');
+  await launch('Import file');
+  await p.locator('input[type=file]').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Mira: We need to plan the meeting.'),
+  });
+  await p.waitForFunction(() =>
+    document.querySelector('#meeting-text').value.includes('Mira'),
+  );
+  await click('Home');
+  await p.locator('.resume').click();
+  assert.match(
+    await p.getByLabel('Transcript or notes').inputValue(),
+    /plan the meeting/,
+  );
+  p.once('dialog', (d) => d.accept());
+  await click('Discard draft');
+  await click('Home');
+  await p.getByRole('button', { name: /Atlas launch/ }).click();
   await click('Who sends the invitations?');
   await shot('demo');
   await click('View line 4');
@@ -59,9 +84,31 @@ try {
   await p.locator('#line-4.highlight').waitFor();
   await click('Follow-up');
   await p.getByLabel('Follow-up email').fill('Hello');
-  await click('Exit');
+  await click('Finish meeting');
+  await shot('wrapped');
+  const dataLink = await p
+    .getByRole('link', { name: 'Download meeting notes' })
+    .getAttribute('href');
+  const notes = decodeURIComponent(dataLink.split(',')[1]);
+  assert(
+    notes.includes('Hello') &&
+      notes.includes('## Transcript') &&
+      notes.includes('## Tasks'),
+  );
+  await click('Return to follow-up');
+  assert.equal(await p.getByLabel('Follow-up email').inputValue(), 'Hello');
+  await click('Tasks 0');
+  await p.getByRole('button', { name: /Atlas launch/ }).click();
+  await click('Follow-up');
+  assert.equal(await p.getByLabel('Follow-up email').inputValue(), 'Hello');
+  await leave();
   await p.setViewportSize({ width: 390, height: 844 });
   await shot('mobile');
+  for (const width of [320, 768, 1024]) {
+    await p.setViewportSize({ width, height: 840 });
+    await shot('home-' + width);
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
   await p.goto(base + '/#demo');
   await p.reload();
   await p.getByText('What’s left to test?').waitFor();
@@ -70,13 +117,9 @@ try {
     requests.every((r) => r === 'status'),
     JSON.stringify(requests),
   );
-  await click('Exit');
-  await click('Sample meetings');
+  await click('Meetings');
   await shot('mobile-demos');
-  assert.equal(
-    await p.locator('.library section:first-child .entry').count(),
-    8,
-  );
+  assert.equal(await p.locator('.library > section .meetingRow').count(), 8);
   await p.setViewportSize({ width: 1360, height: 900 });
   await shot('demos');
   await p.getByRole('button', { name: /Cloud migration/ }).click();
@@ -104,6 +147,7 @@ try {
     .first()
     .click();
   await click('Draft follow-up email');
+  await shot('follow-up');
   await p.getByLabel('Subject', { exact: true }).fill('Team & budget');
   const gmail = new URL(
     await p.getByRole('link', { name: 'Open Gmail' }).getAttribute('href'),
@@ -162,8 +206,8 @@ try {
   await p.locator('.answer summary').click();
   await p.getByText(/Meeting totals/).waitFor();
   assert.equal(requests.filter((r) => r === 'guest/agent').length, 1);
-  await click('Exit');
-  await click('Start a meeting');
+  await leave();
+  await launch('Write notes');
   await p.getByLabel('Meeting title').fill('Budget follow-up');
   await p.getByLabel('Transcript or notes').fill('Jo: Prepare the estimate');
   await shot('guest-new');
@@ -180,7 +224,10 @@ try {
   await p.getByLabel('Task from line 1').fill('Prepare the estimate');
   await click('Add task');
   await click('Tasks 1');
-  await p.getByText('Prepare the estimate', { exact: true }).waitFor();
+  await p
+    .locator('.task')
+    .getByText('Prepare the estimate', { exact: true })
+    .waitFor();
   await p.getByRole('button', { name: /Budget follow-up/ }).click();
   await p.locator('#line-1.highlight').waitFor();
   await click('Follow-up');
@@ -189,8 +236,8 @@ try {
       'Prepare the estimate',
     ),
   );
-  await click('Exit');
-  await click('Start a meeting');
+  await leave();
+  await launch('Write notes');
   await p
     .getByLabel('Transcript or notes')
     .fill('Mira: I will send the report by Friday.');
@@ -203,8 +250,9 @@ try {
   assert.equal(requests.filter((r) => r === 'guest/minutes').length, 3);
   await click('Tasks 1');
   await click('Complete task');
-  await click('Exit');
-  await click('Have an invite?');
+  await leave();
+  await click('Sign in');
+  await click('Create an account');
   await p.getByLabel('Username').fill('screentest');
   await p.getByLabel('Password').fill('sample-pass');
   await p.getByLabel('Invite code').fill('invalid-test-invite');
@@ -212,7 +260,8 @@ try {
   await p.getByRole('alert').waitFor();
   await p.getByLabel('Invite code').fill('test-invite');
   await click('Create account');
-  await click('Start a meeting');
+  await p.getByRole('dialog').waitFor({ state: 'hidden' });
+  await launch('Record meeting');
   await p.getByLabel('Meeting title').fill('Mobile review');
   await p.getByLabel('I have permission').check();
   await click('Record mic');
@@ -254,7 +303,7 @@ try {
   await p.getByTitle('Edit task').click();
   await p.getByLabel('Task', { exact: true }).fill('Send final report');
   await click('Save changes');
-  await p.getByText('Send final report').waitFor();
+  await p.locator('.task').getByText('Send final report').waitFor();
   await shot('tasks');
   assert.deepEqual(errors, []);
   console.log('PASS');

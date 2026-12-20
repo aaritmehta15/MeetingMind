@@ -6,14 +6,17 @@
 
 MeetingMind turns recordings and notes into decisions, tasks and follow-up drafts. Every suggestion in the main recap links back to a transcript line. Ask what changed, check the original conversation and decide what to do next.
 
-[![MeetingMind recap with a cited answer and suggested tasks](docs/meeting.png)](https://meetingmind-cfsj.onrender.com/#demo)
+[![MeetingMind home with recording, file import and note capture](docs/home.png)](https://meetingmind-cfsj.onrender.com/)
 
 ## From a conversation to a follow-up
 
-- **Capture a meeting.** Paste notes, import a file or record your microphone with permission. Review the text before creating the recap. You can also open a transcript without AI.
+- **Capture a meeting.** Choose **Record meeting**, **Import file** or **Write notes** on Home. Switch between them without losing your notes. Use the agenda to plan what to cover. Review the text before creating the recap. You can also open a transcript without AI.
 - **Find an answer.** Ask a question or search for a phrase. Expand the surrounding conversation to see who responded and whether a proposal became a decision. Compare two meetings to follow a topic over time.
 - **Track commitments.** Add a suggested next step or select text in a transcript line to create a task. Edit the task, confirm its deadline and return to the source whenever you need context.
 - **Follow up.** Edit the subject and body in **Follow-up**, then open Gmail. Choose **Calendar** on a task to prepare an all-day deadline or a 30-minute work block. These links prefill Google compose pages. You review and save or send there. MeetingMind has no direct access to your Google account and does not sync later changes.
+- **Finish the meeting.** Choose **Finish meeting** to review outstanding tasks and download a Markdown file with the recap, linked tasks, follow-up email and transcript. Email edits stay in this tab while you move between meetings and tasks. They clear on refresh, sign-out or exit.
+
+[![MeetingMind follow-up email and task checklist](docs/follow-up.png)](https://meetingmind-cfsj.onrender.com/#demo)
 
 ## Getting started
 
@@ -51,7 +54,7 @@ Copy [.env.example](.env.example) to `.env` if you have no existing configuratio
 python api.py
 ~~~
 
-Open [MeetingMind](http://127.0.0.1:8001), choose **Start a meeting** or create an account. Saving notes and managing tasks work without inference. For frontend development run `npm run dev --prefix frontend` alongside the API. Vite proxies API requests to port 8001.
+Open [MeetingMind](http://127.0.0.1:8001), choose a capture method or sign in. Saving notes and managing tasks work without inference. For frontend development run `npm run dev --prefix frontend` alongside the API. Vite proxies API requests to port 8001.
 
 Local storage defaults to SQLite in `app.db`. Set a strong persistent `SECRET_KEY` to keep sessions valid across restarts. Without it a new process signs sessions with a new key. New accounts start empty. Set `ENABLE_DEMO=1` only on an isolated local instance to enable the historical shared demo account.
 

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  AudioLines,
+  House,
+  FolderClosed,
+  ListChecks,
   LogOut,
   Moon,
   Sun,
   Plus,
-  ArrowRight,
   X,
   Settings2,
 } from 'lucide-react';
@@ -13,13 +14,16 @@ import { useAuth, useTheme } from './context/hooks';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import AuthScreen from './components/AuthScreen';
-import Trial from './components/Trial';
+import Home from './components/Home';
+import { Journey } from './components/Journey';
+import '@fontsource-variable/dm-sans/index.css';
 import Workspace from './components/Workspace';
 import Meeting from './components/Meeting';
 import Tasks from './components/Tasks';
 import Library from './components/Library';
 import { sample } from './sample';
 import './workspace.css';
+import './journey.css';
 import { Explorer } from './components/Demos';
 import { scenarios } from './scenarios';
 
@@ -27,19 +31,37 @@ function AppContent() {
   const { token, authFetch, logout } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [demo, setDemo] = useState(
-    ['#demo', '#try', '#demos', '#meetings', '#new'].includes(location.hash),
+    !token || ['#demo', '#try', '#demos', '#meetings'].includes(location.hash),
   );
   const [mode, setMode] = useState('');
   const [page, go] = useState(
-    demo
-      ? ['#demos', '#meetings'].includes(location.hash)
-        ? 'library'
-        : ['#try', '#new'].includes(location.hash)
-          ? 'trial'
-          : 'review'
-      : 'library',
+    {
+      '#demos': 'library',
+      '#meetings': 'library',
+      '#try': 'new',
+      '#new': 'new',
+      '#demo': 'review',
+    }[location.hash] || 'home',
   );
-  const [selected, setSelected] = useState(demo ? sample.id : null);
+  useEffect(() => {
+    if (!history.state)
+      history.replaceState(
+        {
+          next: page,
+          id: location.hash === '#demo' ? sample.id : null,
+          tab: 'recap',
+          demo,
+        },
+        '',
+        location.href,
+      );
+  }, [page, demo]);
+  const [selected, setSelected] = useState(
+    location.hash === '#demo' ? sample.id : null,
+  );
+  const [capture, setCapture] = useState('notes');
+  const [drafts, setDrafts] = useState({});
+
   const [meetings, setMeetings] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [status, setStatus] = useState(null);
@@ -127,27 +149,91 @@ function AppContent() {
       setBusy('');
     }
   }
-  function navigate(next) {
-    setError('');
-    showSettings(false);
-    go(next);
-    window.scrollTo(0, 0);
-  }
-  function enterDemos() {
-    setDemo(true);
-    navigate('library');
-    history.replaceState(null, '', '#meetings');
-  }
+  const navigate = useCallback(
+    function navigate(
+      next,
+      id = null,
+      line = null,
+      tab = 'recap',
+      remember = true,
+    ) {
+      setError('');
+      showSettings(false);
+      setMode('');
+      if (next === 'review' || next === 'done') {
+        setSelected(id);
+        setSource(line);
+        startAt(tab);
+      }
+      go(next);
+      if (remember) {
+        const hash = demo
+          ? {
+              library: '#meetings',
+              new: '#new',
+              review: id === sample.id ? '#demo' : '#review',
+              tasks: '#tasks',
+              compare: '#compare',
+            }[next] || ''
+          : '';
+        history.pushState(
+          { next, id, line, tab, demo },
+          '',
+          location.pathname + hash,
+        );
+      }
+      window.scrollTo(0, 0);
+    },
+    [demo],
+  );
+  useEffect(() => {
+    const back = (e) => {
+      if (recording || busy) {
+        history.pushState(null, '', location.pathname);
+        return;
+      }
+      const state = e.state;
+      if (
+        state &&
+        state.demo === demo &&
+        (!['review', 'done'].includes(state.next) ||
+          meetings.some((m) => m.id === state.id) ||
+          (demo &&
+            (state.id === sample.id ||
+              scenarios.some((m) => m.id === state.id))))
+      ) {
+        navigate(state.next, state.id, state.line, state.tab, false);
+      } else navigate('home', null, null, 'recap', false);
+    };
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, [demo, meetings, busy, recording, navigate]);
   function open(id, line = null, tab = 'recap') {
-    startAt(tab);
-    setSelected(id);
-    setSource(line);
-    navigate('review');
+    navigate('review', id, line, tab);
   }
-  function enterTrial() {
-    setDemo(true);
-    navigate('trial');
-    history.replaceState(null, '', '#new');
+  function create(method = 'notes') {
+    if (!dirty) setCapture(method);
+    navigate('new');
+  }
+  function authenticate(next) {
+    if (
+      (dirty || meetings.length || tasks.length) &&
+      !window.confirm(
+        'Your guest work will be cleared after sign-in. Download any notes you need before continuing.',
+      )
+    )
+      return;
+    history.replaceState(null, '', location.pathname);
+    if (token) {
+      setTasks([]);
+      setMeetings([]);
+      setDrafts({});
+      setDemo(false);
+      navigate('home', null, null, 'recap', false);
+    } else setMode(next);
+  }
+  function samples() {
+    window.open('/#meetings', '_blank', 'noopener,noreferrer');
   }
   async function analyze(text, title = '', withAI = true) {
     const minutes = withAI
@@ -166,37 +252,17 @@ function AppContent() {
     ]);
     open(id);
   }
-  function enterDemo() {
-    setTasks([]);
-    setDemo(true);
-    open(sample.id);
-    history.replaceState(null, '', '#demo');
-  }
-  function exit(login = false) {
+  function exit() {
     if (
-      demo &&
-      login &&
-      (meetings.length || tasks.length) &&
+      (dirty || (demo && (tasks.length || meetings.length))) &&
       !window.confirm(
-        'Your guest meetings and tasks will be cleared when you leave. Download any notes you need first. Continue?',
+        'Leave this workspace and discard unsaved guest work or drafts?',
       )
     )
       return;
-    if (
-      dirty &&
-      !window.confirm('Discard your unsaved meeting draft and any recording?')
-    )
-      return;
-    if (demo) {
-      history.replaceState(null, '', location.pathname);
-      setDemo(false);
-      setMeetings([]);
-      setSelected(null);
-      setDirty(false);
-      setTasks([]);
-      setMode(login ? 'login' : '');
-    } else logout();
-    navigate('library');
+    history.replaceState(null, '', location.pathname);
+    if (demo) location.reload();
+    else logout();
   }
   async function changeTask(task, method = 'POST') {
     let result;
@@ -240,17 +306,6 @@ function AppContent() {
       await generate(id);
     }
   }
-  if (!token && !demo)
-    return (
-      <AuthScreen
-        {...{ mode, setMode }}
-        invite={status?.invite}
-        offline={status?.offline}
-        onDemo={enterDemo}
-        onTrial={enterTrial}
-        onDemos={enterDemos}
-      />
-    );
   const props = {
     tasks,
     open,
@@ -267,52 +322,61 @@ function AppContent() {
   const locked = !!busy || recording;
   return (
     <>
+      {mode && (
+        <AuthScreen
+          {...{ mode, setMode }}
+          invite={status?.invite}
+          offline={status?.offline}
+        />
+      )}
       <header className="appbar">
         <div className="wrap bar">
           <button
             className="brand"
             disabled={locked}
-            onClick={() => (demo ? enterDemos() : navigate('library'))}
+            onClick={() => navigate('home')}
           >
-            <AudioLines />
+            <img src="/mark.svg" alt="" />
             MeetingMind
           </button>
-          <nav className="row">
-            <button
-              disabled={locked}
-              aria-current={
-                ['library', 'review', 'compare'].includes(page)
-                  ? 'page'
-                  : undefined
-              }
-              onClick={() => (demo ? enterDemos() : navigate('library'))}
-            >
-              Meetings
-            </button>
-            <button
-              disabled={locked}
-              aria-current={page === 'tasks' ? 'page' : undefined}
-              onClick={() => navigate('tasks')}
-            >
-              Tasks{' '}
-              <span className="count">
-                {tasks.filter((t) => !t.done).length}
-              </span>
-            </button>
+          <nav className="row" aria-label="Main">
+            {[
+              [House, 'Home', 'home'],
+              [FolderClosed, 'Meetings', 'library'],
+              [ListChecks, 'Tasks', 'tasks'],
+            ].map(([Icon, title, key]) => (
+              <button
+                key={key}
+                disabled={locked}
+                aria-current={
+                  page === key ||
+                  (key === 'library' &&
+                    ['review', 'compare', 'done'].includes(page))
+                    ? 'page'
+                    : undefined
+                }
+                onClick={() => navigate(key)}
+              >
+                <Icon />
+                {title}
+                {key === 'tasks' && !!tasks.length && (
+                  <span className="count">
+                    {tasks.filter((t) => !t.done).length}
+                  </span>
+                )}
+              </button>
+            ))}
           </nav>
           <div className="row controls">
-            {!['new', 'trial'].includes(page) && (
+            {!['new', 'home'].includes(page) && (
               <button
-                className="primary"
+                className="primary newAction"
                 disabled={locked}
-                onClick={() => (demo ? enterTrial() : navigate('new'))}
+                aria-label={dirty ? 'Resume draft' : 'New meeting'}
+                onClick={() => create()}
               >
                 <Plus />
-                {recording
-                  ? 'Recording'
-                  : dirty
-                    ? 'Resume draft'
-                    : 'New meeting'}
+                <span>{dirty ? 'Resume draft' : 'New meeting'}</span>
               </button>
             )}
             <button
@@ -323,14 +387,35 @@ function AppContent() {
               {isDark ? <Sun /> : <Moon />}
             </button>
             {demo ? (
-              <button
-                className="outline"
-                disabled={locked}
-                onClick={() => exit()}
-              >
-                <X />
-                Exit
-              </button>
+              <>
+                {!token && page === 'home' && (
+                  <button
+                    className="inviteLink"
+                    disabled={locked}
+                    onClick={() => authenticate('register')}
+                  >
+                    {status?.invite ? 'Have an invite?' : 'Create account'}
+                  </button>
+                )}
+                <button
+                  className="signin"
+                  disabled={locked}
+                  onClick={() => authenticate('login')}
+                >
+                  {token ? 'My workspace' : 'Sign in'}
+                </button>
+                {(!!meetings.length || !!tasks.length || dirty) && (
+                  <button
+                    className="icon"
+                    title="Exit guest workspace"
+                    aria-label="Exit"
+                    onClick={exit}
+                    disabled={locked}
+                  >
+                    <LogOut />
+                  </button>
+                )}
+              </>
             ) : (
               <button
                 className="icon"
@@ -390,30 +475,24 @@ function AppContent() {
         </div>
       </header>
       <main className="wrap space">
-        {demo && (
-          <div className="demo row spread">
-            <span>
-              {page === 'review' &&
-              (meeting?.id === sample.id || meeting?.query) ? (
-                <>
-                  <b>Sample meeting</b> &middot; Prepared recap from a fictional
-                  transcript.
-                </>
-              ) : (
-                <>
-                  Guest workspace &middot; Changes last until you refresh or
-                  exit.
-                </>
-              )}
-            </span>
-            <button
-              className="quiet"
-              disabled={locked}
-              onClick={() => exit(true)}
-            >
-              {token ? 'Return to workspace' : 'Sign in'} <ArrowRight />
-            </button>
-          </div>
+        {page === 'home' && (
+          <Home
+            {...props}
+            {...{ create, locked, dirty, loading, samples }}
+            library={() => navigate('library')}
+            viewTasks={() => navigate('tasks')}
+            auth={() => authenticate('login')}
+            signedIn={!!token}
+          />
+        )}
+        {page === 'done' && meeting && (
+          <Journey
+            edits={drafts[meeting.id]}
+            meeting={meeting}
+            {...props}
+            home={() => navigate('home')}
+            viewTasks={() => navigate('tasks')}
+          />
         )}
         {(busy || loading) && (
           <div className="notice" role="status">
@@ -428,23 +507,6 @@ function AppContent() {
             </button>
           </div>
         )}
-        {demo && (
-          <div hidden={page !== 'trial'}>
-            <Trial
-              {...{
-                api,
-                run,
-                busy,
-                recording,
-                setRecording,
-                setDirty,
-                setError,
-                analyze,
-              }}
-              enabled={status?.audio}
-            />
-          </div>
-        )}
         {demo && page === 'compare' && (
           <section className="card stack">
             <div className="row spread">
@@ -452,7 +514,7 @@ function AppContent() {
               <button
                 className="outline"
                 disabled={locked}
-                onClick={enterDemos}
+                onClick={() => navigate('library')}
               >
                 All meetings
               </button>
@@ -465,45 +527,65 @@ function AppContent() {
             {...props}
             compare={() => navigate('compare')}
             viewTasks={() => navigate('tasks')}
-            create={() => (demo ? enterTrial() : navigate('new'))}
+            create={() => create()}
             dirty={dirty}
           />
         )}
         {page === 'tasks' && <Tasks {...props} />}
-        {!demo && (
-          <div hidden={page !== 'new'}>
-            <Workspace
-              key={agenda ? 'prepared' : 'blank'}
-              {...{
-                api,
-                run,
-                busy,
-                status,
-                provider,
-                save,
-                recording,
-                setRecording,
-                setDirty,
-                agenda,
-                plan,
-                tasks,
-                setError,
-              }}
-            />
-          </div>
-        )}
+        <div hidden={page !== 'new'}>
+          <Workspace
+            key={(demo ? 'guest' : 'account') + (agenda ? 'prepared' : 'blank')}
+            {...{ demo, analyze, capture, setCapture }}
+            {...{
+              api,
+              run,
+              busy,
+              status,
+              provider,
+              save,
+              recording,
+              setRecording,
+              setDirty,
+              agenda,
+              plan,
+              tasks,
+              setError,
+            }}
+          />
+        </div>
         {page === 'review' && meeting && (
           <Meeting
             key={meeting.id + '-' + initialTab + '-' + source}
             {...props}
             {...{ meeting, generate, source, dirty }}
-            back={demo ? enterDemos : () => navigate('library')}
+            back={() => navigate('library')}
+            edits={drafts[meeting.id]}
+            persist={(edits) =>
+              setDrafts((old) => ({ ...old, [meeting.id]: edits }))
+            }
+            finish={(email, subject) => {
+              setDrafts((old) => ({
+                ...old,
+                [meeting.id]: {
+                  ...old[meeting.id],
+                  finishedEmail: email,
+                  subject,
+                },
+              }));
+              navigate('done', meeting.id);
+            }}
             follow={(draft) => {
+              setCapture('notes');
               plan(draft);
               navigate('new');
             }}
             remove={async () => {
               await api('meetings/' + meeting.id, undefined, 'DELETE');
+              setDrafts((old) => {
+                const next = { ...old };
+                delete next[meeting.id];
+                return next;
+              });
               setMeetings((old) => old.filter((m) => m.id !== meeting.id));
               setTasks((old) =>
                 old.map((t) =>

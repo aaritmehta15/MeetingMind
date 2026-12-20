@@ -1,3 +1,4 @@
+import { Steps } from './Journey';
 import { CalendarDraft } from './Tasks';
 import { Explorer, Extraction, ToolBench } from './Demos';
 import { retrieve, answerFromMatches } from '../retrieval';
@@ -40,7 +41,6 @@ const titles = {
   recap: 'Recap',
   transcript: 'Transcript',
   rag: 'Search',
-  follow: 'Follow-up',
   analysis: 'Insights',
 };
 const download = (value) =>
@@ -412,8 +412,16 @@ export default function Meeting(props) {
   const [line, focus] = useState(source);
   const [filter, search] = useState('');
   const [results, setResults] = useState(null);
-  const [draft, setDraft] = useState(null);
-  const [subject, setSubject] = useState(meeting.title);
+  const {
+    draft = null,
+    subject = meeting.title,
+    audience = 'team',
+  } = props.edits || {};
+  const edit = (patch) => props.persist({ ...props.edits, ...patch });
+  function switchTab(next) {
+    setTab(next);
+    window.scrollTo(0, 0);
+  }
   const [manual, setManual] = useState(null);
   function selectTask(event) {
     const selection = window.getSelection();
@@ -431,7 +439,7 @@ export default function Meeting(props) {
       setManual({ line: Number(row.dataset.line), text: text.slice(0, 500) });
   }
   const [copied, setCopied] = useState(false);
-  const [audience, setAudience] = useState('team');
+
   useEffect(() => {
     if (source)
       document
@@ -506,11 +514,13 @@ export default function Meeting(props) {
     .join('\n\n');
   const email =
     draft ??
-    'Hi team,\n\nHere are the notes from ' +
-      meeting.title +
-      '.\n\n' +
-      recap +
-      '\n\nPlease flag any corrections or missing commitments.';
+    (!items.length
+      ? 'Hi team,\n\nThank you for joining ' + meeting.title + '.\n\n'
+      : 'Hi team,\n\nHere are the notes from ' +
+        meeting.title +
+        '.\n\n' +
+        recap +
+        '\n\nPlease flag any corrections or missing commitments.');
   const next = items
     .filter(
       (x) =>
@@ -522,14 +532,29 @@ export default function Meeting(props) {
   );
   return (
     <>
-      <div className="heading">
+      <div className="reviewTop row spread">
         <button className="link" disabled={!!busy} onClick={back}>
           <ArrowLeft />
           All meetings
         </button>
+        <Steps
+          step={tab === 'follow' ? 2 : 1}
+          onReview={() => switchTab('recap')}
+          onFollow={() => switchTab('follow')}
+        />
+      </div>
+      <div className="heading meetingTitle">
         <h1>{meeting.title}</h1>
         <div className="row spread">
           <p>
+            {demo && (meeting.query || meeting.id === 'sample') && (
+              <span
+                className="sampleTag"
+                title="Fictional meeting with a prepared recap"
+              >
+                Sample
+              </span>
+            )}
             {day(meeting)} · {lines.length} lines ·{' '}
             {items.filter((x) => x.kind === 'action').length} next step
             {items.filter((x) => x.kind === 'action').length === 1 ? '' : 's'}
@@ -591,20 +616,22 @@ export default function Meeting(props) {
           (tab === 'recap' && meeting.id === 'sample' ? '' : 'content-first')
         }
       >
-        <article className="card">
-          <nav className="tabs row">
-            {Object.entries(titles)
+        <article className="card meetingBody">
+          {tab !== 'follow' && (
+            <nav className="tabs row">
+              {Object.entries(titles)
 
-              .map(([key, title]) => (
-                <button
-                  key={key}
-                  aria-current={tab === key ? 'page' : undefined}
-                  onClick={() => setTab(key)}
-                >
-                  {title}
-                </button>
-              ))}
-          </nav>
+                .map(([key, title]) => (
+                  <button
+                    key={key}
+                    aria-current={tab === key ? 'page' : undefined}
+                    onClick={() => setTab(key)}
+                  >
+                    {title}
+                  </button>
+                ))}
+            </nav>
+          )}
           <div hidden={tab !== 'rag'}>
             <Explorer {...props} jump={jump} />
           </div>
@@ -700,8 +727,7 @@ export default function Meeting(props) {
                       )
                         run('Checking transcript', async () => {
                           await generate(meeting.id);
-                          setDraft(null);
-                          setAudience('team');
+                          edit({ draft: null, audience: 'team' });
                         });
                     }}
                   >
@@ -714,12 +740,13 @@ export default function Meeting(props) {
                   </small>
                 </div>
               )}
-              {!!items.length && (
-                <button className="primary" onClick={() => setTab('follow')}>
-                  <Mail />
-                  Draft follow-up email
-                </button>
-              )}
+              <button
+                className={items.length ? 'primary' : 'outline'}
+                onClick={() => switchTab('follow')}
+              >
+                <Mail />
+                Draft follow-up email
+              </button>
               {demo && (
                 <details className="extra">
                   <summary>Summarize part of this meeting</summary>
@@ -883,18 +910,22 @@ export default function Meeting(props) {
               </div>
             </div>
           )}
-          {tab === 'follow' &&
-            (items.length ? (
-              <div className="stack">
-                <h2>Review your email</h2>
-                <label>
-                  Subject
-                  <input
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    maxLength={255}
-                  />
-                </label>
+          {tab === 'follow' && (
+            <div className="stack">
+              <h2>
+                <Mail />
+                Review your email
+              </h2>
+              <p>Check the people, dates and commitments before sharing.</p>
+              <label>
+                Subject
+                <input
+                  value={subject}
+                  onChange={(e) => edit({ subject: e.target.value })}
+                  maxLength={255}
+                />
+              </label>
+              {!!items.length && (
                 <label>
                   Include
                   <select
@@ -904,8 +935,7 @@ export default function Meeting(props) {
                         draft === null ||
                         window.confirm('Replace your edits with a new draft?')
                       ) {
-                        setAudience(e.target.value);
-                        setDraft(null);
+                        edit({ audience: e.target.value, draft: null });
                         setCopied(false);
                       }
                     }}
@@ -921,69 +951,66 @@ export default function Meeting(props) {
                     )}
                   </select>
                 </label>
-                <textarea
-                  rows={15}
-                  aria-label="Follow-up email"
-                  value={email}
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    setCopied(false);
-                  }}
-                />
-                <small>
-                  Edits stay here until you leave the meeting. Nothing is sent
-                  automatically.
-                </small>
-                <div className="row">
-                  <button
-                    className="primary"
-                    disabled={!!busy}
-                    onClick={() =>
-                      run('Copying email', async () => {
-                        await navigator.clipboard.writeText(email);
-                        setCopied(true);
-                      })
-                    }
-                  >
-                    <Clipboard />
-                    {copied ? 'Copied' : 'Copy email'}
-                  </button>
-                  <a
-                    className="outline"
-                    href={
-                      'https://mail.google.com/mail/?view=cm&fs=1&su=' +
-                      encodeURIComponent(subject) +
-                      '&body=' +
-                      encodeURIComponent(email)
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open Gmail
-                    <ArrowUpRight />
-                  </a>
-                  <a
-                    className="outline"
-                    download={meeting.title + '.md'}
-                    href={download(
-                      '# ' +
-                        meeting.title +
-                        '\n\n' +
-                        email +
-                        '\n\n## Transcript\n' +
-                        meeting.text,
-                    )}
-                  >
-                    <Download />
-                    Notes & transcript
-                  </a>
-                </div>
+              )}
+              <textarea
+                rows={11}
+                aria-label="Follow-up email"
+                value={email}
+                onChange={(e) => {
+                  edit({ draft: e.target.value });
+                  setCopied(false);
+                }}
+              />
+              <small>
+                Edits stay in this tab until you refresh or exit. Review and
+                send in Gmail.
+              </small>
+              <div className="row">
+                <button
+                  className="primary"
+                  disabled={!!busy}
+                  onClick={() =>
+                    run('Copying email', async () => {
+                      await navigator.clipboard.writeText(email);
+                      setCopied(true);
+                    })
+                  }
+                >
+                  <Clipboard />
+                  {copied ? 'Copied' : 'Copy email'}
+                </button>
+                <a
+                  className="outline"
+                  href={
+                    'https://mail.google.com/mail/?view=cm&fs=1&su=' +
+                    encodeURIComponent(subject) +
+                    '&body=' +
+                    encodeURIComponent(email)
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open Gmail
+                  <ArrowUpRight />
+                </a>
+                <a
+                  className="outline"
+                  download={meeting.title + '.md'}
+                  href={download(
+                    '# ' +
+                      meeting.title +
+                      '\n\n' +
+                      email +
+                      '\n\n## Transcript\n' +
+                      meeting.text,
+                  )}
+                >
+                  <Download />
+                  Notes & transcript
+                </a>
               </div>
-            ) : (
-              <button className="outline" onClick={() => setTab('recap')}>
-                Create a recap first
-              </button>
-            ))}
+            </div>
+          )}
           <div hidden={tab !== 'analysis'}>
             <Insights {...props} jump={jump} />
             {demo && (
@@ -994,7 +1021,73 @@ export default function Meeting(props) {
             )}
           </div>
         </article>
-        <Ask {...props} jump={jump} />
+        <div hidden={tab === 'follow'}>
+          <Ask {...props} jump={jump} />
+        </div>
+        {tab === 'follow' && (
+          <aside className="card stack checklist">
+            <h2>Next steps</h2>
+            <p>
+              {items.some((item) => item.kind === 'action')
+                ? 'Choose which commitments to track in Tasks. Adding a task does not send an email.'
+                : 'You can select text in the transcript to add your own task.'}
+            </p>
+            {items
+              .filter((item) => item.kind === 'action')
+              .map((item, i) => {
+                const saved = linked(item);
+                return (
+                  <div className="stack compact followItem" key={i}>
+                    <span>{currentText(item)}</span>
+                    <div className="row">
+                      <button
+                        className="outline"
+                        disabled={!!busy || !!saved}
+                        onClick={() =>
+                          run('Adding task', () =>
+                            changeTask({
+                              description: describe(item),
+                              deadline: item.due || null,
+                              meeting_id: meeting.id,
+                              source_line: item.line,
+                              done: 0,
+                            }),
+                          )
+                        }
+                      >
+                        {saved ? <Check /> : <Plus />}
+                        {saved
+                          ? saved.done
+                            ? 'Completed'
+                            : 'In tasks'
+                          : 'Add task'}
+                      </button>
+                      <CalendarDraft
+                        task={
+                          saved || {
+                            description: describe(item),
+                            deadline: item.due,
+                          }
+                        }
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            <button
+              className="primary"
+              disabled={!!busy}
+              onClick={() => props.finish(email, subject)}
+            >
+              <Check />
+              Finish meeting
+            </button>
+            <button className="link" onClick={() => switchTab('recap')}>
+              <ArrowLeft />
+              Back to recap
+            </button>
+          </aside>
+        )}
       </div>
     </>
   );

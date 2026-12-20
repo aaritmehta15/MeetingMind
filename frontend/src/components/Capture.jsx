@@ -3,6 +3,7 @@ import { Mic, Upload, Square, AudioLines, Download } from 'lucide-react';
 
 export default function Capture({
   guest = false,
+  mode,
   file,
   setFile,
   enabled,
@@ -69,7 +70,9 @@ export default function Capture({
         stream.getTracks().forEach((track) => track.stop());
         setRecording(false);
         if (!size) {
-          setError('No audio was captured. Check your microphone and record for at least a second.');
+          setError(
+            'No audio was captured. Check your microphone and record for at least a second.',
+          );
           return;
         }
         setFile(
@@ -101,69 +104,89 @@ export default function Capture({
     append(data.text);
     setFile(null);
   }
+  async function accept(input) {
+    if (!input || busy || recording || file) return;
+    if (/\.(txt|vtt|srt)$/i.test(input.name)) {
+      run('Reading file', async () => {
+        if (input.size > 500000) throw Error('Choose a shorter text file.');
+        append(await input.text());
+      });
+    } else if (
+      input.type.startsWith('audio/') ||
+      /\.(m4a|mp4|mp3|ogg|flac|webm|wav|aac)$/i.test(input.name)
+    ) {
+      setFile(input);
+    } else setError('Choose a recording, TXT, VTT or SRT file.');
+  }
+  if (mode === 'notes' && !file && !recording) return null;
   return (
     <div className="capture stack">
-      <div className="row">
-        {recording ? (
-          <button className="stop" onClick={() => recorder.current.stop()}>
-            <Square /> Stop · {Math.floor(elapsed / 60)}:
-            {String(elapsed % 60).padStart(2, '0')}
-          </button>
-        ) : (
+      {mode === 'upload' && !file && !recording && (
+        <>
           <button
-            className="outline"
-            disabled={busy || !!file || !consent}
-            onClick={() => run('Opening microphone', start)}
+            className="dropZone"
+            disabled={busy}
+            onClick={() => upload.current.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              accept(e.dataTransfer.files[0]);
+            }}
           >
-            <Mic />
-            Record mic
+            <Upload />
+            <strong>Choose a file or drop it here</strong>
+            <small>Audio, TXT, VTT or SRT</small>
           </button>
-        )}
-        {!file && !recording && (
-          <>
-            <button
-              className="outline"
-              disabled={busy}
-              onClick={() => upload.current.click()}
-            >
-              <Upload />
-              Import file
-            </button>
+          <input
+            ref={upload}
+            type="file"
+            hidden
+            accept="audio/*,.webm,.mp4,.txt,.vtt,.srt"
+            onChange={(e) => {
+              accept(e.target.files[0]);
+              e.target.value = '';
+            }}
+          />
+        </>
+      )}
+      {(mode === 'record' || file) && (
+        <>
+          <label className="check">
             <input
-              ref={upload}
-              hidden
-              type="file"
-              disabled={busy}
-              accept="audio/*,.webm,.mp4,.txt,.vtt,.srt"
-              onChange={(e) => {
-                const input = e.target.files[0];
-                e.target.value = '';
-                if (!input) return;
-                if (/\.(txt|vtt|srt)$/i.test(input.name)) {
-                  run('Reading file', async () => {
-                    if (input.size > 500000)
-                      throw Error('Choose a shorter text file.');
-                    append(await input.text());
-                  });
-                } else setFile(input);
-              }}
+              type="checkbox"
+              checked={consent}
+              disabled={recording || busy}
+              onChange={(e) => setConsent(e.target.checked)}
             />
-          </>
-        )}
-      </div>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={consent}
-          disabled={recording || busy}
-          onChange={(e) => setConsent(e.target.checked)}
-        />
-        I have permission to record and process this audio.
-      </label>
+            I have permission to record and process this audio.
+          </label>
+          {!file &&
+            (recording ? (
+              <div className="row">
+                <span className="pulse" /> Recording
+                <button
+                  className="stop"
+                  onClick={() => recorder.current.stop()}
+                >
+                  <Square /> Stop &middot; {Math.floor(elapsed / 60)}:
+                  {String(elapsed % 60).padStart(2, '0')}
+                </button>
+              </div>
+            ) : (
+              <button
+                className="primary"
+                disabled={busy || !consent}
+                onClick={() => run('Opening microphone', start)}
+              >
+                <Mic /> Record mic
+              </button>
+            ))}
+        </>
+      )}
       <p>
-        Mic input only. Audio goes to Groq Whisper when you transcribe.{' '}
-        {guest ? 'Up to 60 seconds and 5 MiB.' : 'Up to 80 MiB or 2 hours.'}{' '}
-        Text, VTT and SRT files open locally.
+        {mode === 'record' ? 'Microphone only. ' : 'Text files open locally. '}
+        Audio goes to Groq when you transcribe.{' '}
+        {guest ? 'Up to 60 seconds and 5 MiB.' : 'Up to 80 MiB or 2 hours.'}
       </p>
       {!enabled && (
         <p>
@@ -172,6 +195,7 @@ export default function Capture({
       )}
       {file && (
         <>
+          <strong>{file.name}</strong>
           <audio controls ref={player} />
           <div className="row">
             <button

@@ -1,3 +1,4 @@
+import { MeetingRow } from './Home';
 import { useState } from 'react';
 import {
   ArrowRight,
@@ -8,7 +9,6 @@ import {
   ListChecks,
   Files,
 } from 'lucide-react';
-import { day } from '../sample';
 import { Reply } from './Meeting';
 
 export default function Library({
@@ -74,35 +74,17 @@ export default function Library({
                       explore the full transcript and ask your own questions.
                     </small>
                   )}
-                  {rows.map((m) => {
-                    const actions =
-                      m.minutes?.items?.filter((x) => x.kind === 'action')
-                        .length || 0;
-                    return (
-                      <button
+                  <div className="meetingList">
+                    {rows.map((m, i) => (
+                      <MeetingRow
                         key={m.id}
-                        className="entry"
-                        disabled={!!busy}
-                        onClick={() => open(m.id)}
-                      >
-                        <FileText />
-                        <span className="grow">
-                          {m.title}
-                          <small>
-                            {day(m)} &middot;{' '}
-                            {actions
-                              ? actions +
-                                ' next step' +
-                                (actions === 1 ? '' : 's')
-                              : m.minutes
-                                ? 'Recap ready'
-                                : 'Transcript'}
-                          </small>
-                        </span>
-                        <ArrowRight />
-                      </button>
-                    );
-                  })}
+                        meeting={m}
+                        open={open}
+                        busy={busy}
+                        index={i}
+                      />
+                    ))}
+                  </div>
                 </div>
               ),
           )}
