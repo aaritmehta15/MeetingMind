@@ -67,6 +67,79 @@ try {
     JSON.stringify(requests),
   );
   await click('Exit');
+  await click('Explore all demos');
+  await shot('mobile-demos');
+  assert.equal(await p.locator('.demo-grid .entry').count(), 8);
+  await p.setViewportSize({ width: 1360, height: 900 });
+  await shot('demos');
+  await click('Parent-child RAG');
+  await click('Find matches');
+  await p.locator('.match').first().waitFor();
+  await p.locator('.match summary').first().click();
+  await p.locator('.match .hit').first().waitFor();
+  await shot('rag');
+  const match = p.locator('.match button').first();
+  const line = (await match.textContent()).match(/\d+/)[0];
+  await match.click();
+  await p.locator('#line-' + line + '.highlight').waitFor();
+  await click('Insights');
+  await click('Analyze participation');
+  await p.getByText(/labeled speakers/).waitFor();
+  await click('AI agent');
+  await click('Run tool');
+  await p.getByText(/VERIFIED/).waitFor();
+  await click('Extraction');
+  await p.getByText('Run live extraction').waitFor();
+  await click('Recap');
+  await p
+    .getByRole('button', { name: 'Add task', exact: true })
+    .first()
+    .click();
+  await click('Draft follow-up in Gmail');
+  const gmail = new URL(
+    await p.getByRole('link', { name: 'Open Gmail' }).getAttribute('href'),
+  );
+  assert.equal(gmail.hostname, 'mail.google.com');
+  assert(gmail.searchParams.get('body').includes('Devon Brooks'));
+  await click('Tasks 1');
+  await click('Calendar');
+  await p.locator('[name=start]').fill('2030-06-01T10:30');
+  await p.evaluate(() => {
+    window.open = (url) => {
+      window.calendarUrl = url;
+    };
+  });
+  await click('Open Google Calendar draft');
+  const calendar = new URL(await p.evaluate(() => window.calendarUrl));
+  assert.equal(calendar.hostname, 'calendar.google.com');
+  assert(calendar.searchParams.get('text').includes('Devon Brooks'));
+  assert(calendar.searchParams.get('dates').includes('/'));
+  await click('Demo library');
+  await click('Compare meetings');
+  await click('Find matches');
+  await p.locator('.match').nth(1).waitFor();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await shot('compare');
+  await click('All demos');
+  await p.getByLabel('Choose a sample meeting').selectOption('case-07');
+  await click('Tasks, Gmail & Calendar');
+  await shot('mobile-recap');
+  await p
+    .getByRole('button', { name: 'Add task', exact: true })
+    .first()
+    .click();
+  await click('Tasks 2');
+  await shot('mobile-tasks');
+  assert(!requests.includes('guest/minutes'));
+  assert(!requests.includes('guest/agent'));
+  await click('Demo library');
+  await click('AI agent');
+  await click('Ask live AI');
+  await p.getByText('Checked participation').waitFor();
+  await p.locator('.answer summary').click();
+  await p.getByText(/Meeting totals/).waitFor();
+  assert.equal(requests.filter((r) => r === 'guest/agent').length, 1);
+  await click('Exit');
   await click('Try live AI');
   await p
     .getByLabel('Trial transcript')
@@ -97,7 +170,11 @@ try {
   await p.getByText(/Stop .*0:0[1-9]/).waitFor();
   await p.getByText(/Stop ·/).click();
   await click('Transcribe');
-  await p.waitForFunction(()=>document.querySelector('textarea[placeholder*="Paste"]').value.includes('Friday'));
+  await p.waitForFunction(() =>
+    document
+      .querySelector('textarea[placeholder*="Paste"]')
+      .value.includes('Friday'),
+  );
   assert(requests.includes('audio'));
   await p
     .getByLabel('Transcript or notes')

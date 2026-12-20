@@ -1,3 +1,6 @@
+import { CalendarDraft } from './Tasks';
+import { Explorer, Extraction, ToolBench } from './Demos';
+import { retrieve, answerFromMatches } from '../retrieval';
 import { useEffect, useState } from 'react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -36,6 +39,9 @@ const tools = {
 const titles = {
   recap: 'Recap',
   transcript: 'Transcript',
+  rag: 'Parent-child RAG',
+  extract: 'Extraction',
+  agent: 'AI agent',
   follow: 'Follow-up',
   analysis: 'Insights',
 };
@@ -70,10 +76,14 @@ export function Reply({ text }) {
   return <div className="reply" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-function Ask({ meeting, demo, run, busy, api, provider, jump }) {
-  const [question, setQuestion] = useState('');
+function Ask({ agentMode, meeting, demo, run, busy, api, provider, jump }) {
+  const [question, setQuestion] = useState(
+    agentMode
+      ? 'Who spoke the most and how many words did they contribute?'
+      : '',
+  );
   const [result, setResult] = useState(null);
-  const [advanced, setAdvanced] = useState(false);
+  const [advanced, setAdvanced] = useState(agentMode);
   const [enabled, setEnabled] = useState(Object.keys(tools));
   function ask(value) {
     if (Array.isArray(value)) {
@@ -85,10 +95,22 @@ function Ask({ meeting, demo, run, busy, api, provider, jump }) {
       setResult(null);
       run('Checking your question', async () => {
         const data = demo
-          ? await api('guest/minutes', {
-              transcript: meeting.text,
-              question: q,
-            })
+          ? advanced
+            ? await api('guest/agent', {
+                transcript: meeting.text,
+                question: q,
+                enabled_tools: enabled,
+              })
+            : meeting.text.length > 3000
+              ? await answerFromMatches(
+                  api,
+                  [await retrieve(api, true, meeting, q, 3)],
+                  q,
+                )
+              : await api('guest/minutes', {
+                  transcript: meeting.text,
+                  question: q,
+                })
           : await api(
               advanced ? 'ask' : 'meetings/' + meeting.id + '/minutes',
               {
@@ -111,13 +133,13 @@ function Ask({ meeting, demo, run, busy, api, provider, jump }) {
         Ask this meeting
       </h2>
       <p>
-        {demo && meeting.id === 'sample'
+        {demo && !advanced && meeting.id === 'sample'
           ? 'Type a live question or choose a prepared answer below.'
           : advanced
             ? 'The assistant can combine the selected tools. Check its results before sharing.'
             : 'Get answers with transcript references. If evidence is missing, the assistant can decline to answer.'}
       </p>
-      {demo && meeting.id === 'sample' && (
+      {demo && !advanced && meeting.id === 'sample' && (
         <div className="stack compact">
           {examples.map((example) => (
             <button
@@ -146,38 +168,40 @@ function Ask({ meeting, demo, run, busy, api, provider, jump }) {
           disabled={!!busy}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="What did we decide about the launch?"
+          placeholder={
+            meeting.query
+              ? 'What did we decide about ' + meeting.query + '?'
+              : 'What did we decide?'
+          }
         />
-        {!demo && (
-          <details>
-            <summary>Analysis options</summary>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={advanced}
-                onChange={(e) => setAdvanced(e.target.checked)}
-              />
-              Use analysis tools
-            </label>
-            {advanced &&
-              Object.entries(tools).map(([key, label]) => (
-                <label className="check" key={key}>
-                  <input
-                    type="checkbox"
-                    checked={enabled.includes(key)}
-                    onChange={(e) =>
-                      setEnabled(
-                        e.target.checked
-                          ? [...enabled, key]
-                          : enabled.filter((k) => k !== key),
-                      )
-                    }
-                  />
-                  {label}
-                </label>
-              ))}
-          </details>
-        )}
+        <details open={agentMode}>
+          <summary>Analysis options</summary>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={advanced}
+              onChange={(e) => setAdvanced(e.target.checked)}
+            />
+            Use analysis tools
+          </label>
+          {advanced &&
+            Object.entries(tools).map(([key, label]) => (
+              <label className="check" key={key}>
+                <input
+                  type="checkbox"
+                  checked={enabled.includes(key)}
+                  onChange={(e) =>
+                    setEnabled(
+                      e.target.checked
+                        ? [...enabled, key]
+                        : enabled.filter((k) => k !== key),
+                    )
+                  }
+                />
+                {label}
+              </label>
+            ))}
+        </details>
         <button
           className="primary"
           disabled={
@@ -192,7 +216,13 @@ function Ask({ meeting, demo, run, busy, api, provider, jump }) {
         </button>
         <small>
           Uses {demo ? 'Groq' : provider} ·{' '}
-          {advanced ? 'Tool-assisted analysis' : 'Transcript only'}
+          {advanced
+            ? demo
+              ? 'One tool and a response'
+              : 'Tool-assisted analysis'
+            : demo && meeting.text.length > 3000
+              ? 'Closest transcript passages'
+              : 'Transcript only'}
         </small>
       </form>
       {result && (
@@ -214,6 +244,7 @@ function Ask({ meeting, demo, run, busy, api, provider, jump }) {
           {result.steps?.map((step, i) => (
             <details key={i}>
               <summary>{tools[step.tool_name] || 'Tool request'}</summary>
+              <pre>{JSON.stringify(step.tool_args, null, 2)}</pre>
               <pre>{step.tool_result}</pre>
             </details>
           ))}
@@ -223,12 +254,16 @@ function Ask({ meeting, demo, run, busy, api, provider, jump }) {
   );
 }
 
-function Insights({ meeting, api, run, busy, provider, jump }) {
+function Insights({ demo, meeting, api, run, busy, provider, jump }) {
   const [stats, setStats] = useState(null);
   const [brief, setBrief] = useState(null);
   const load = (endpoint, update) =>
     run('Reviewing meeting', async () =>
-      update(await api(endpoint, { meeting_id: meeting.id, provider })),
+      update(
+        demo
+          ? await api('guest/analyze', { transcript: meeting.text })
+          : await api(endpoint, { meeting_id: meeting.id, provider }),
+      ),
     );
   const lines = meeting.text.split(/\r\n?|\n/);
   return (
@@ -293,39 +328,43 @@ function Insights({ meeting, api, run, busy, provider, jump }) {
           )}
         </>
       )}
-      <h2>Second opinion</h2>
-      <p>
-        Request a separate summary and inspect suggested actions and decisions
-        against their quotes. This won’t replace your recap.
-      </p>
-      <button
-        className="outline"
-        disabled={!!busy || !provider}
-        onClick={() => load('extract', setBrief)}
-      >
-        Generate a second summary
-      </button>
-      {brief && (
+      {!demo && (
         <>
-          <p>{brief.summary}</p>
-          {[...brief.decisions, ...brief.action_items].map((x, i) => {
-            const index = lines.findIndex(
-              (l) => x.evidence_quote && l.includes(x.evidence_quote),
-            );
-            return (
-              <div key={i}>
-                <strong>{x.description}</strong>
-                <p>{[x.owner, x.deadline].filter(Boolean).join(' · ')}</p>
-                {index >= 0 && x.accepted ? (
-                  <button className="link" onClick={() => jump(index + 1)}>
-                    Check line {index + 1}
-                  </button>
-                ) : (
-                  <small>Quote could not be matched to one line.</small>
-                )}
-              </div>
-            );
-          })}
+          <h2>Second opinion</h2>
+          <p>
+            Request a separate summary and inspect suggested actions and
+            decisions against their quotes. This won’t replace your recap.
+          </p>
+          <button
+            className="outline"
+            disabled={!!busy || !provider}
+            onClick={() => load('extract', setBrief)}
+          >
+            Generate a second summary
+          </button>
+          {brief && (
+            <>
+              <p>{brief.summary}</p>
+              {[...brief.decisions, ...brief.action_items].map((x, i) => {
+                const index = lines.findIndex(
+                  (l) => x.evidence_quote && l.includes(x.evidence_quote),
+                );
+                return (
+                  <div key={i}>
+                    <strong>{x.description}</strong>
+                    <p>{[x.owner, x.deadline].filter(Boolean).join(' · ')}</p>
+                    {index >= 0 && x.accepted ? (
+                      <button className="link" onClick={() => jump(index + 1)}>
+                        Check line {index + 1}
+                      </button>
+                    ) : (
+                      <small>Quote could not be matched to one line.</small>
+                    )}
+                  </div>
+                );
+              })}
+            </>
+          )}
         </>
       )}
     </div>
@@ -350,7 +389,7 @@ export default function Meeting(props) {
     provider,
     api,
   } = props;
-  const [tab, setTab] = useState(source ? 'transcript' : 'recap');
+  const [tab, setTab] = useState(source ? 'transcript' : props.initialTab);
   const [line, focus] = useState(source);
   const [filter, search] = useState('');
   const [results, setResults] = useState(null);
@@ -383,6 +422,15 @@ export default function Meeting(props) {
         ?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
     );
   }
+  function currentText(item) {
+    const task = linked(item);
+    if (!task) return describe(item) + due(item);
+    return (
+      (task.done ? '[Done] ' : '') +
+      task.description +
+      due({ text: task.description, due: task.deadline })
+    );
+  }
   const recap = Object.entries(groups)
     .map(([kind, label]) => {
       const rows = items.filter(
@@ -394,7 +442,7 @@ export default function Meeting(props) {
               : ['summary', 'decision', 'question'].includes(kind))),
       );
       return rows.length
-        ? label + '\n' + rows.map((x) => '- ' + describe(x) + due(x)).join('\n')
+        ? label + '\n' + rows.map((x) => '- ' + currentText(x)).join('\n')
         : '';
     })
     .filter(Boolean)
@@ -411,19 +459,17 @@ export default function Meeting(props) {
       (x) =>
         ['risk', 'question', 'action'].includes(x.kind) && !linked(x)?.done,
     )
-    .map((x) => describe(x) + due(x));
+    .map(currentText);
   const grouped = Object.entries(groups).filter(([key]) =>
     items.some((x) => x.kind === key),
   );
   return (
     <>
       <div className="heading">
-        {!demo && (
-          <button className="link" disabled={!!busy} onClick={back}>
-            <ArrowLeft />
-            All meetings
-          </button>
-        )}
+        <button className="link" disabled={!!busy} onClick={back}>
+          <ArrowLeft />
+          {demo ? 'All demos' : 'All meetings'}
+        </button>
         <h1>{meeting.title}</h1>
         <div className="row spread">
           <p>
@@ -482,11 +528,16 @@ export default function Meeting(props) {
           )}
         </div>
       </div>
-      <div className="columns">
+      <div
+        className={
+          'columns ' +
+          (tab === 'recap' && meeting.id === 'sample' ? '' : 'content-first')
+        }
+      >
         <article className="card">
           <nav className="tabs row">
             {Object.entries(titles)
-              .filter(([k]) => !demo || k !== 'analysis')
+              .filter(([k]) => demo || !['extract', 'agent'].includes(k))
               .map(([key, title]) => (
                 <button
                   key={key}
@@ -497,6 +548,11 @@ export default function Meeting(props) {
                 </button>
               ))}
           </nav>
+          <div hidden={tab !== 'rag'}>
+            <Explorer {...props} jump={jump} />
+          </div>
+          {tab === 'extract' && demo && <Extraction {...props} jump={jump} />}
+          {tab === 'agent' && demo && <ToolBench {...props} tools={tools} />}
           {tab === 'recap' && (
             <div className="stack">
               {grouped.map(([kind, label]) => (
@@ -522,28 +578,38 @@ export default function Meeting(props) {
                             </button>
                           </div>
                           {kind === 'action' && (
-                            <button
-                              className="outline"
-                              disabled={!!busy || !!saved}
-                              onClick={() =>
-                                run('Adding task', () =>
-                                  changeTask({
+                            <div className="row">
+                              <button
+                                className="outline"
+                                disabled={!!busy || !!saved}
+                                onClick={() =>
+                                  run('Adding task', () =>
+                                    changeTask({
+                                      description: describe(item),
+                                      deadline: item.due || null,
+                                      meeting_id: meeting.id,
+                                      source_line: item.line,
+                                      done: 0,
+                                    }),
+                                  )
+                                }
+                              >
+                                {saved ? <Check /> : <Plus />}
+                                {saved
+                                  ? saved.done
+                                    ? 'Completed'
+                                    : 'In tasks'
+                                  : 'Add task'}
+                              </button>
+                              <CalendarDraft
+                                task={
+                                  saved || {
                                     description: describe(item),
-                                    deadline: item.due || null,
-                                    meeting_id: meeting.id,
-                                    source_line: item.line,
-                                    done: 0,
-                                  }),
-                                )
-                              }
-                            >
-                              {saved ? <Check /> : <Plus />}
-                              {saved
-                                ? saved.done
-                                  ? 'Completed'
-                                  : 'In tasks'
-                                : 'Add task'}
-                            </button>
+                                    deadline: item.due,
+                                  }
+                                }
+                              />
+                            </div>
                           )}
                         </div>
                       );
@@ -584,7 +650,7 @@ export default function Meeting(props) {
               {!!items.length && (
                 <button className="primary" onClick={() => setTab('follow')}>
                   <Mail />
-                  Draft follow-up email
+                  Draft follow-up in Gmail
                 </button>
               )}
             </div>
@@ -777,13 +843,16 @@ export default function Meeting(props) {
                 Create a recap first
               </button>
             ))}
-          {!demo && (
-            <div hidden={tab !== 'analysis'}>
-              <Insights {...props} jump={jump} />
-            </div>
-          )}
+          <div hidden={tab !== 'analysis'}>
+            <Insights {...props} jump={jump} />
+          </div>
         </article>
-        <Ask {...props} jump={jump} />
+        <Ask
+          {...props}
+          key={tab === 'agent' ? 'agent' : 'standard'}
+          agentMode={tab === 'agent'}
+          jump={jump}
+        />
       </div>
     </>
   );

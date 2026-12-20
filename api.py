@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from contextlib import asynccontextmanager
 
-from guest import router as guest_router
+from guest import Passage, router as guest_router
 from audio_ingest import router as audio_router
 from minutes import Minutes, router as minutes_router
 from database import engine, Base, get_db
@@ -385,20 +385,9 @@ def search_endpoint(req: SearchRequest, current_user: User = Depends(get_current
                 _rag_cache.clear()
             _rag_cache[cache_key] = idx
 
-        results = idx.search(req.query, k=req.k)
-        
-        out = []
-        for r in results:
-            out.append({
-                "score": round(r.score, 4),
-                "child_text": r.child_text,
-                "parent_window": r.parent_window
-            })
-            
-        return {
-            "latency_ms": round((time.perf_counter() - start_t) * 1000, 2),
-            "results": out
-        }
+        response = idx.explore(req.query, req.k, t_text)
+        response["latency_ms"] = round((time.perf_counter() - start_t) * 1000, 2)
+        return response
     except HTTPException:
         raise
     except Exception as e:
@@ -424,12 +413,20 @@ def ask_endpoint(req: AskRequest, current_user: User = Depends(get_current_user)
 
 @app.post("/api/analyze")
 def analyze_endpoint(req: AnalyzeRequest, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return analyze_transcript(_get_transcript_text(req, db, current_user))
+
+
+@app.post("/api/guest/analyze")
+def guest_analytics(req: Passage):
+    return analyze_transcript(req.transcript)
+
+
+def analyze_transcript(t: str):
     """Run all 5 local NLP tools on a transcript and return unified analytics.
     Zero LLM calls — all computation is local. Typically < 500ms."""
     import re
     from collections import Counter
 
-    t = _get_transcript_text(req, db, current_user)
     start_t = time.perf_counter()
 
     # ── 1. Speaker Parsing ────────────────────────────────────────────────────
@@ -442,7 +439,7 @@ def analyze_endpoint(req: AnalyzeRequest, current_user: User = Depends(get_curre
     }
     for line in t.split("\n"):
         line = line.strip()
-        m = re.match(r"^([A-Za-z0-9_\-\s]{1,40})\s*:\s*(.+)$", line)
+        m = re.match(r"^([\w.\-'\s]{1,40})\s*:\s*(.+)$", line)
         if not m:
             continue
         speaker = m.group(1).strip()
@@ -597,7 +594,7 @@ def analyze_endpoint(req: AnalyzeRequest, current_user: User = Depends(get_curre
         meeting_tone = "No speaker labels"
     # Rough measure: ratio of lines with proper "Speaker: text" format
     all_lines      = [l.strip() for l in t.split("\n") if l.strip()]
-    formatted_lines = [l for l in all_lines if re.match(r"^[A-Za-z0-9_\-\s]{1,40}:\s*.+", l)]
+    formatted_lines = [l for l in all_lines if re.match(r"^[\w.\-'\s]{1,40}:\s*.+", l)]
     citation_score  = round((len(formatted_lines) / max(len(all_lines), 1)) * 100, 1)
 
     latency = round((time.perf_counter() - start_t) * 1000, 1)

@@ -78,7 +78,7 @@ def _split_into_turns(transcript_text: str) -> list[str]:
         if not line:
             continue
         # New speaker turn (matches "Name: text" or "Name (role): text")
-        if re.match(r"^\[\d+:\d+\]", line) or re.match(r"^[\w\s\(\)]+:\s+.+", line):
+        if re.match(r"^\[\d+:\d+\]", line) or re.match(r"^[\w\s().'-]+:\s+.+", line):
             if current_turn:
                 turns.append(" ".join(current_turn))
             current_turn = [line]
@@ -196,6 +196,37 @@ class HierarchicalRAGIndex:
         embeddings = _embed(turns)
         self._index = faiss.IndexFlatIP(self.EMBEDDING_DIM)
         self._index.add(embeddings)
+
+    def explore(self, query: str, k: int, source: str) -> dict:
+        """Return matches and source positions, including repeated turns."""
+        import bisect
+        lines = source.splitlines()
+        nonempty = [(i, line.strip()) for i, line in enumerate(lines, 1) if line.strip()]
+        starts, position = [], 0
+        for _, line in nonempty:
+            starts.append(position)
+            position += len(line) + 1
+        joined = " ".join(line for _, line in nonempty)
+        numbers, start = [], 0
+        for child in self._children:
+            pos = joined.find(child, start)
+            numbers.append(nonempty[bisect.bisect_right(starts, pos)-1][0] if pos >= 0 else None)
+            if pos >= 0:
+                start = pos + len(child)
+        half = self.window_size // 2
+        results = []
+        for match in self.search(query, k):
+            i = match.child_index
+            left, right = max(0, i-half), i+half+1
+            results.append({
+                "score": round(match.score, 4),
+                "child_text": match.child_text,
+                "parent_window": match.parent_window,
+                "line": numbers[i],
+                "lines": numbers[left:right],
+                "offset": i-left,
+            })
+        return {"results": results, "embedding": "MiniLM" if _model else "Hashed words"}
 
     def search(self, query: str, k: int = 3) -> list[RAGResult]:
         """Search the index for the top-k relevant child turns.

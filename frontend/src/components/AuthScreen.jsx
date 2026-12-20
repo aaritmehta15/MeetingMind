@@ -14,6 +14,7 @@ import { sample } from '../sample';
 export default function AuthScreen({
   invite,
   onTrial,
+  onDemos,
   onDemo,
   mode,
   setMode,
@@ -78,7 +79,10 @@ export default function AuthScreen({
             conversation.
           </p>
           <div className="row">
-            <button className="primary large" onClick={onTrial}>
+            <button className="primary large" onClick={onDemos}>
+              Explore all demos <ArrowRight />
+            </button>
+            <button className="outline large" onClick={onTrial}>
               Try live AI <ArrowRight />
             </button>
             <button className="quiet" onClick={() => go('register')}>
@@ -86,7 +90,10 @@ export default function AuthScreen({
               <ChevronRight />
             </button>
           </div>
-          <small>No account needed. Test your own notes or audio.</small>
+          <small>
+            No account needed. Try eight sample meetings or your own notes and
+            audio.
+          </small>
         </section>
         {mode ? (
           <form className="card stack login" onSubmit={submit}>
@@ -198,18 +205,18 @@ export default function AuthScreen({
         {[
           [
             '01',
-            'Bring your notes',
-            'Record your mic or import an audio or text file.',
+            'Explore the demos',
+            'Compare meetings or bring your own audio.',
           ],
           [
             '02',
-            'Check the recap',
-            'Ask questions and jump to the exact lines.',
+            'Trace the evidence',
+            "Test parent-child search and inspect the AI agent's tools.",
           ],
           [
             '03',
             'Follow through',
-            'Track tasks and edit a ready-to-share draft.',
+            'Track tasks and prepare Gmail and Calendar drafts.',
           ],
         ].map(([n, t, p]) => (
           <div key={n}>

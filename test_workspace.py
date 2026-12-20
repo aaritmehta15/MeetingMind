@@ -136,6 +136,40 @@ class GuestTest(unittest.TestCase):
                 with SessionLocal() as db:
                     self.assertFalse(db.query(Meeting).filter_by(transcript_text=TRIAL_TEXT).count())
 
+    def test_demo_search_context_and_tools(self):
+        text = "Jo: Welcome.\n\nDr. Lee: Hello.\nMira: yellow submarine\nJo: Thanks.\nMira: Goodbye."
+        with TestClient(app) as client, patch("rag_index._model", False), patch("guest.infer") as infer:
+            url = "/api/guest/"
+            args = {"transcript": text, "query": "yellow submarine", "k": 1}
+            result = client.post(url+"search", json=args).json()["results"][0]
+            self.assertEqual(result["line"], 4)
+            self.assertEqual(result["lines"], [1, 3, 4, 5, 6])
+            self.assertEqual(result["parent_window"].splitlines()[result["offset"]], result["child_text"])
+            for key, value in [("k", 6), ("transcript", "x"*18001), ("query", " ")]:
+                self.assertEqual(client.post(url+"search", json={**args, key:value}).status_code, 422)
+            stats = client.post(url+"analyze", json={"transcript":text}).json()["stats"]
+            self.assertEqual(stats["num_speakers"], 3)
+            tool = {"transcript":text, "tool":"calculator", "value":"10+5"}
+            self.assertIn("15", client.post(url+"tool", json=tool).json()["result"])
+            self.assertEqual(client.post(url+"tool", json={**tool, "tool":"web_search"}).status_code, 422)
+            infer.assert_not_called()
+            with SessionLocal() as db:
+                self.assertEqual(db.query(guest.GuestUsage).count(), 0)
+
+    def test_demo_agent_shares_budget(self):
+        from agent import Step
+        args = {"transcript":TEXT, "question":"9+6", "enabled_tools":["calculator"]}
+        response = [Step(tool="calculator", args={"expression":"9+6"}), Step(tool="finish", answer="15")]
+        with TestClient(app) as client, patch.dict(os.environ, GUEST_TEXT_DAILY="1"), patch(
+                "guest.infer", side_effect=response) as infer:
+            url = "/api/guest/agent"
+            self.assertEqual(client.post(url, json={**args, "enabled_tools":["get_summary"]}).status_code,422)
+            data = client.post(url, json=args).json()
+            self.assertEqual(data["answer"], "15")
+            self.assertIn("15", data["steps"][0]["tool_result"])
+            self.assertEqual(client.post("/api/guest/minutes", json={"transcript":TEXT}).status_code,429)
+            self.assertEqual(infer.call_count, 2)
+
     def test_parallel_limit(self):
         def attempt(_):
             try:

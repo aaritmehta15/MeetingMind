@@ -362,7 +362,7 @@ def make_speaker_stats_tool(transcript_text: str) -> Tool:
         speaker_data: dict[str, dict] = {}
 
         for line in lines:
-            m = re.match(r"^([A-Za-z0-9_\-\s]{1,40})\s*:\s*(.+)$", line)
+            m = re.match(r"^([\w.\-'\s]{1,40})\s*:\s*(.+)$", line)
             if not m:
                 continue
             speaker = m.group(1).strip()
@@ -404,8 +404,8 @@ def make_speaker_stats_tool(transcript_text: str) -> Tool:
         most_dominant = max(speaker_data, key=lambda s: speaker_data[s]["words"])
         most_questions = max(speaker_data, key=lambda s: speaker_data[s]["questions"])
         lines_out.append(
-            f"Most dominant speaker: {most_dominant} ({speaker_data[most_dominant]['words']} words)\n"
-            f"Most inquisitive speaker: {most_questions} ({speaker_data[most_questions]['questions']} questions)"
+            f"Most labeled words: {most_dominant} ({speaker_data[most_dominant]['words']} words)\n"
+            f"Most question marks: {most_questions} ({speaker_data[most_questions]['questions']} questions)"
         )
 
         return "\n".join(lines_out)
@@ -560,7 +560,7 @@ def make_citation_checker_tool(transcript_text: str) -> Tool:
         # Try exact substring first
         if norm_claim in norm_transcript:
             return (
-                f"VERIFIED: The exact claim is verbatim in the transcript.\n"
+                f"VERIFIED: Text found after normalizing case and whitespace.\n"
                 f"Claim: '{claim}'"
             )
 
@@ -584,10 +584,10 @@ def make_citation_checker_tool(transcript_text: str) -> Tool:
         window_score = best_overlap / max(window_size, 1)
 
         if window_score >= 0.85:
-            verdict = "LIKELY GROUNDED"
+            verdict = "HIGH WORD OVERLAP, CHECK THE SOURCE"
             detail = f"~{window_score * 100:.0f}% of claim words found in a single contiguous window."
         elif window_score >= 0.6:
-            verdict = "PARTIALLY GROUNDED"
+            verdict = "PARTIAL WORD OVERLAP"
             detail = f"~{window_score * 100:.0f}% word overlap — some claim terms appear in transcript."
         else:
             verdict = "UNVERIFIED / HALLUCINATION RISK"
@@ -605,7 +605,7 @@ def make_citation_checker_tool(transcript_text: str) -> Tool:
         description=(
             "Verify whether a specific claim, quote, or action item is verbatim grounded in the meeting transcript. "
             "Uses exact substring matching + sliding-window word overlap scoring to detect hallucinations. "
-            "Returns VERIFIED / LIKELY GROUNDED / PARTIALLY GROUNDED / UNVERIFIED. "
+            "Only VERIFIED is a text match. Word overlap alone does not verify the claim. "
             "No API needed — pure string analysis. "
             "Use when asked: 'Did X actually say that?', 'Is this action item real?', 'Verify this quote.'"
         ),

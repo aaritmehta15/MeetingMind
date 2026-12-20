@@ -4,7 +4,7 @@ import os
 
 from fastapi import APIRouter, HTTPException
 from groq import Groq, RateLimitError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import Column, Integer, String
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -82,3 +82,67 @@ def guest_minutes(payload: Trial):
         raise HTTPException(429, "The AI provider is busy. Retry shortly.")
     except Exception:
         raise HTTPException(502, "Could not finish the trial. Try a shorter passage.")
+
+
+class Passage(BaseModel):
+    transcript: str = Field(min_length=1, max_length=18000, pattern=r"\S")
+
+    @field_validator("transcript")
+    @classmethod
+    def bounded(cls, text):
+        from rag_index import _split_into_turns
+        if len(text.splitlines()) > 160 or len(_split_into_turns(text)) > 200:
+            raise ValueError("Use a shorter passage.")
+        return text
+
+
+class Search(Passage):
+    query: str = Field(max_length=300, pattern=r"\S")
+    k: int = Field(default=3, ge=1, le=5)
+
+
+@router.post("/search")
+def search(payload: Search):
+    from rag_index import HierarchicalRAGIndex
+    index = HierarchicalRAGIndex(window_size=5)
+    index.build(payload.transcript)
+    return index.explore(payload.query, payload.k, payload.transcript)
+
+
+PUBLIC_TOOLS = {"rag_search", "speaker_stats", "sentiment_analyzer", "timeline_extractor",
+                "keyword_frequency", "calculator", "citation_checker"}
+
+
+class ToolTest(Passage):
+    tool: str = Field(max_length=40)
+    value: str = Field(default="", max_length=300)
+
+
+@router.post("/tool")
+def test_tool(payload: ToolTest):
+    from agent_tools import build_tools
+    if payload.tool not in PUBLIC_TOOLS - {"rag_search"}:
+        raise HTTPException(422, "Use the search tab for retrieval.")
+    tools = {tool.name: tool for tool in build_tools(payload.transcript, None)}
+    result = tools[payload.tool]({"claim": payload.value, "expression": payload.value})
+    return {"result": result[:8000]}
+
+
+class AgentQuestion(Passage):
+    question: str = Field(max_length=300, pattern=r"\S")
+    enabled_tools: list[str] = Field(min_length=1, max_length=7)
+
+
+@router.post("/agent")
+def guest_agent(payload: AgentQuestion):
+    from agent import run_agent_with_steps
+    if not set(payload.enabled_tools) <= PUBLIC_TOOLS:
+        raise HTTPException(422, "Unknown tool.")
+    reserve("text")
+    try:
+        return run_agent_with_steps(payload.transcript, payload.question, "groq",
+                                    payload.enabled_tools, infer=infer, max_steps=2)
+    except RateLimitError:
+        raise HTTPException(429, "The AI provider is busy. Retry shortly.")
+    except Exception:
+        raise HTTPException(502, "The agent could not finish. Try a narrower question.")

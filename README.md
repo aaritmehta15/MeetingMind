@@ -2,15 +2,32 @@
 
 [![Verify MeetingMind](https://github.com/aaritmehta15/MeetingMind/actions/workflows/verify.yml/badge.svg)](https://github.com/aaritmehta15/MeetingMind/actions/workflows/verify.yml)
 
-**[Test live AI with your own meeting](https://meetingmind-cfsj.onrender.com/#try)** | [Prepared sample](https://meetingmind-cfsj.onrender.com/#demo) | [Open MeetingMind](https://meetingmind-cfsj.onrender.com/) | [System design](#how-the-system-works) | [Run locally](#try-it-locally)
+**[Explore all demos](https://meetingmind-cfsj.onrender.com/#demos)** | [Test live AI with your own meeting](https://meetingmind-cfsj.onrender.com/#try) | [Prepared sample](https://meetingmind-cfsj.onrender.com/#demo) | [Open MeetingMind](https://meetingmind-cfsj.onrender.com/) | [System design](#how-the-system-works) | [Run locally](#try-it-locally)
 
 MeetingMind turns meeting recordings and notes into decisions, tasks and follow-up drafts. Every suggestion in the primary recap links back to a line in the transcript.
 
-### Test it without signing up
+### Try the original demos without signing up
+
+Open the [demo library](https://meetingmind-cfsj.onrender.com/#demos). Choose one of the [seven original transcripts](demo_data/) or the short Atlas example. All sample recaps are hand-written selections. You can verify them against the complete source and run the tools yourself.
+
+| Try this | What to check |
+| --- | --- |
+| **Parent-child RAG** | Select Cloud migration and choose **Find matches**. Expand **Parent context** to see the matched turn inside its conversation. Follow the line link, change the query and compare scores. |
+| **Extraction studio** | Inspect a quote and select a starting line. **Run live extraction** creates a new recap from the displayed excerpt, up to 3,000 characters. |
+| **AI agent** | Run a quote check, then edit the quote and retry. **Ask live AI** lets the agent choose an enabled tool. Expand the result to inspect its arguments and output. |
+| **Meeting analytics** | Run participation analysis and compare word shares, questions, key phrases, date mentions and estimated tone. |
+| **Tasks, Gmail & Calendar** | Add a suggestion to **Tasks**. Edit its deadline or mark it complete. Open **Calendar** to prepare a 30-minute Google Calendar draft. In **Follow-up**, choose an audience and edit the Gmail draft. You control saving and sending. |
+| **Compare meetings** | Search the EV architecture and bench reviews together. Check both source passages before asking a live question about the results. |
+
+Search, direct tool tests, analytics and draft creation work without AI credits. Public search builds a temporary FAISS index per transcript. Live Q&A on long examples sends a limited selection of retrieved passages for review. The selection can miss context. Guest tasks and changes reset on exit or refresh.
+
+[![The interactive demo library with eight meetings and six ways to test them](docs/demos.png)](https://meetingmind-cfsj.onrender.com/#demos)
+
+### Test your own meeting
 
 Open **Try live AI**, paste a short transcript or record up to one minute of audio, then select **Generate live recap**. Ask your own question and open a citation. Change a name or date, run the recap again and compare. The guest workspace keeps meetings and tasks in the browser until you leave or refresh.
 
-Use non-sensitive data. Groq receives submitted audio and text. Guest requests share a server-side daily budget of 12 recaps or questions and six recordings, resetting at midnight UTC. Failed provider attempts count too. Each text request makes at most two model calls. Set `GUEST_TEXT_DAILY` and `GUEST_AUDIO_DAILY` to lower those limits or use zero to disable either feature. The limits apply to guests across one database, independently of signed-in use. Both use the same provider quota.
+Use non-sensitive data. Groq receives submitted audio and text. Guest requests share a server-side daily budget of 12 text requests (recaps, questions or agent runs) and six recordings, resetting at midnight UTC. Failed provider attempts count too. Each text request makes at most two model calls. Set `GUEST_TEXT_DAILY` and `GUEST_AUDIO_DAILY` to lower those limits or use zero to disable either feature. The limits apply to guests across one database, independently of signed-in use. Both use the same provider quota.
 
 ### Explore the prepared sample
 
@@ -25,10 +42,10 @@ The sample buttons use fictional data and prepared answers without model calls. 
 
 ### Engineering highlights
 
-- A bounded agent selects from seven local tools, checks observations and stops on repeated calls. Try **Analysis options** inside a signed-in meeting.
+- A bounded agent selects from seven local tools, checks observations and stops on repeated calls. The public agent gets one tool call and a final response. Signed-in runs have up to five steps.
 - The recap pipeline checks exact quotes and line numbers before a second model pass reviews the candidates. Unsupported answers can be withheld.
 - Tasks preserve their original meeting references after edits. The API checks account ownership before linking records.
-- Browser tests exercise the demo without model calls, plus registration, microphone capture and task updates against an isolated database.
+- Chrome tests check retrieval, cross-meeting results, Gmail and Calendar draft URLs, task editing, registration and microphone capture against an isolated database with simulated model responses.
 
 ## Try it locally
 

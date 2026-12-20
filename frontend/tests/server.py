@@ -26,9 +26,16 @@ def verify(folder):
         LLM_PROVIDER="groq",
     )
     from api import app, engine
+    import rag_index
+    rag_index._model = False
     import minutes
 
     def reply(provider, system, message, schema):
+        from agent import Step
+        if schema is Step:
+            if json.loads(message)["observations"]:
+                return Step(tool="finish", answer="Checked participation")
+            return Step(tool="speaker_stats")
         if schema is minutes.Review:
             return minutes.Review(keep=[0])
         asking = bool(json.loads(message)["question"])

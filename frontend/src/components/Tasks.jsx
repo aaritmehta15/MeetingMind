@@ -8,10 +8,9 @@ import {
   Trash2,
 } from 'lucide-react';
 
-function TaskRow({ task, meetings, open, run, busy, changeTask }) {
-  const [edit, setEdit] = useState(false);
+export function CalendarDraft({ task }) {
   const [schedule, setSchedule] = useState(false);
-  const meeting = meetings.find((m) => m.id === task.meeting_id);
+
   function calendar(event) {
     event.preventDefault();
     const start = new Date(new FormData(event.currentTarget).get('start'));
@@ -30,6 +29,32 @@ function TaskRow({ task, meetings, open, run, busy, changeTask }) {
       'noopener,noreferrer',
     );
   }
+  return (
+    <div className="stack compact">
+      {' '}
+      <button
+        className="outline"
+        title="Schedule work"
+        onClick={() => setSchedule(!schedule)}
+      >
+        <CalendarPlus /> Calendar
+      </button>
+      {schedule && (
+        <form className="row" onSubmit={calendar}>
+          <label>
+            Start time · 30 minutes, local time
+            <input name="start" type="datetime-local" required />
+          </label>
+          <button className="outline">Open Google Calendar draft</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function TaskRow({ task, meetings, open, run, busy, changeTask }) {
+  const [edit, setEdit] = useState(false);
+  const meeting = meetings.find((m) => m.id === task.meeting_id);
   return (
     <div className="task">
       {edit ? (
@@ -115,18 +140,11 @@ function TaskRow({ task, meetings, open, run, busy, changeTask }) {
               title="Edit task"
               onClick={() => {
                 setEdit(true);
-                setSchedule(false);
               }}
             >
               <Pencil />
             </button>
-            <button
-              className="icon"
-              title="Schedule work"
-              onClick={() => setSchedule(!schedule)}
-            >
-              <CalendarPlus />
-            </button>
+            <CalendarDraft task={task} />
             <button
               className="icon"
               title="Delete task"
@@ -140,15 +158,6 @@ function TaskRow({ task, meetings, open, run, busy, changeTask }) {
             </button>
           </div>
         </div>
-      )}
-      {schedule && (
-        <form className="row" onSubmit={calendar}>
-          <label>
-            Start time · 30 minutes, local time
-            <input name="start" type="datetime-local" required />
-          </label>
-          <button className="outline">Open Google Calendar draft</button>
-        </form>
       )}
     </div>
   );
