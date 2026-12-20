@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Mic, Upload, Square, AudioLines, Download } from 'lucide-react';
 
 export default function Capture({
+  guest = false,
   file,
   setFile,
   enabled,
@@ -33,6 +34,13 @@ export default function Capture({
     );
     return () => clearInterval(timer);
   }, [recording]);
+  useEffect(() => {
+    if (!guest || !recording) return;
+    const timer = setTimeout(() => {
+      if (recorder.current?.state === 'recording') recorder.current.stop();
+    }, 58000);
+    return () => clearTimeout(timer);
+  }, [guest, recording]);
   useEffect(() => {
     if (!file) return;
     const url = URL.createObjectURL(file);
@@ -79,13 +87,13 @@ export default function Capture({
     }
   }
   async function transcribe() {
-    if (file.size > 80 * 1024 ** 2)
-      throw Error('Split recordings larger than 80 MiB.');
-    const data = await api('/api/audio', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream' },
-      body: file,
-    });
+    if (file.size > (guest ? 5 : 80) * 1024 ** 2)
+      throw Error(
+        guest
+          ? 'Choose a file under 5 MiB.'
+          : 'Split recordings larger than 80 MiB.',
+      );
+    const data = await api(guest ? 'guest/audio' : 'audio', file);
     append(data.text);
     setFile(null);
   }
@@ -149,8 +157,9 @@ export default function Capture({
         I have permission to record and process this audio.
       </label>
       <p>
-        Mic input only. Audio goes to Groq Whisper when you transcribe. Up to 80
-        MiB or 2 hours. Text, VTT and SRT files open locally.
+        Mic input only. Audio goes to Groq Whisper when you transcribe.{' '}
+        {guest ? 'Up to 60 seconds and 5 MiB.' : 'Up to 80 MiB or 2 hours.'}{' '}
+        Text, VTT and SRT files open locally.
       </p>
       {!enabled && (
         <p>

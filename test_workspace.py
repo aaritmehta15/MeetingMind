@@ -96,3 +96,78 @@ class Workspace(unittest.TestCase):
             result = run_minutes(source,Request(provider="groq"))
         self.assertEqual(result["parts"],2)
         self.assertEqual(result["items"][0]["line"],3)
+
+
+import io
+import unittest
+import wave
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+from unittest.mock import patch
+
+
+import guest
+from database import SessionLocal
+from models import Meeting
+
+TRIAL_TEXT = "Jo: I will mail the invoice by Tuesday."
+
+
+class GuestTest(unittest.TestCase):
+    def setUp(self):
+        from database import Base
+        Base.metadata.create_all(engine)
+        with SessionLocal.begin() as db:
+            db.query(guest.GuestUsage).delete()
+
+    def test_cap_and_privacy(self):
+        with TestClient(app) as client, patch.dict(os.environ, GUEST_TEXT_DAILY="1"):
+            with patch("guest.infer", side_effect=[
+                guest_response(), review()
+            ]) as infer:
+                url = "/api/guest/minutes"
+                self.assertEqual(client.post(url,json={"transcript":" "}).status_code,422)
+                self.assertEqual(client.post(url,json={"transcript":"x"*3001}).status_code,422)
+                result = client.post(url,json={"transcript":TRIAL_TEXT})
+                self.assertEqual(result.json()["items"][0]["owner"],"Jo")
+                self.assertEqual(client.post(url,json={"transcript":TRIAL_TEXT,"question":"When?"}).status_code,429)
+                self.assertEqual(infer.call_count,2)
+                self.assertEqual(client.get("/api/meetings").status_code,401)
+                with SessionLocal() as db:
+                    self.assertFalse(db.query(Meeting).filter_by(transcript_text=TRIAL_TEXT).count())
+
+    def test_parallel_limit(self):
+        def attempt(_):
+            try:
+                guest.reserve("text")
+                return 200
+            except guest.HTTPException as exc:
+                return exc.status_code
+        with patch.dict(os.environ, GUEST_TEXT_DAILY="2"), ThreadPoolExecutor(5) as pool:
+            self.assertEqual(sorted(pool.map(attempt,range(5))),[200,200,429,429,429])
+
+    def test_audio_limit(self):
+        def recording(seconds):
+            buf=io.BytesIO()
+            with wave.open(buf,"wb") as stream:
+                stream.setparams((1,2,16000,0,"NONE",""))
+                stream.writeframes(bytes(seconds*32000))
+            return buf.getvalue()
+        with TestClient(app) as client, patch.dict(os.environ,GUEST_AUDIO_DAILY="1"), patch("groq.Groq") as groq:
+            create=groq.return_value.audio.transcriptions.create
+            create.return_value=SimpleNamespace(segments=[{"start":0,"text":TRIAL_TEXT}])
+            url="/api/guest/audio"
+            self.assertEqual(client.post(url,content=recording(61)).status_code,413)
+            self.assertIn(TRIAL_TEXT,client.post(url,content=recording(1)).json()["text"])
+            self.assertEqual(client.post(url,content=recording(1)).status_code,429)
+            create.assert_called_once()
+
+
+def guest_response():
+    from minutes import Draft
+    return Draft(items=[dict(kind="action",text="Mail the invoice",quote=TRIAL_TEXT,line=1,owner="Jo")])
+
+
+def review():
+    from minutes import Review
+    return Review(keep=[0])

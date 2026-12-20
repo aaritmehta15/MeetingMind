@@ -76,7 +76,7 @@ function Ask({ meeting, demo, run, busy, api, provider, jump }) {
   const [advanced, setAdvanced] = useState(false);
   const [enabled, setEnabled] = useState(Object.keys(tools));
   function ask(value) {
-    if (demo) {
+    if (Array.isArray(value)) {
       const [q, text, line] = value;
       setResult({ q, items: [{ line, text }] });
     } else {
@@ -84,16 +84,21 @@ function Ask({ meeting, demo, run, busy, api, provider, jump }) {
       if (!q) return;
       setResult(null);
       run('Checking your question', async () => {
-        const data = await api(
-          advanced ? 'ask' : 'meetings/' + meeting.id + '/minutes',
-          {
-            question: q,
-            provider,
-            ...(advanced
-              ? { meeting_id: meeting.id, enabled_tools: enabled }
-              : {}),
-          },
-        );
+        const data = demo
+          ? await api('guest/minutes', {
+              transcript: meeting.text,
+              question: q,
+            })
+          : await api(
+              advanced ? 'ask' : 'meetings/' + meeting.id + '/minutes',
+              {
+                question: q,
+                provider,
+                ...(advanced
+                  ? { meeting_id: meeting.id, enabled_tools: enabled }
+                  : {}),
+              },
+            );
         setResult({ ...data, q });
         setQuestion('');
       });
@@ -106,13 +111,13 @@ function Ask({ meeting, demo, run, busy, api, provider, jump }) {
         Ask this meeting
       </h2>
       <p>
-        {demo
-          ? 'Choose a sample question, then open the supporting line.'
+        {demo && meeting.id === 'sample'
+          ? 'Type a live question or choose a prepared answer below.'
           : advanced
             ? 'The assistant can combine the selected tools. Check its results before sharing.'
             : 'Get answers with transcript references. If evidence is missing, the assistant can decline to answer.'}
       </p>
-      {demo ? (
+      {demo && meeting.id === 'sample' && (
         <div className="stack compact">
           {examples.map((example) => (
             <button
@@ -126,23 +131,24 @@ function Ask({ meeting, demo, run, busy, api, provider, jump }) {
             </button>
           ))}
         </div>
-      ) : (
-        <form
-          className="stack compact"
-          onSubmit={(e) => {
-            e.preventDefault();
-            ask(question);
-          }}
-        >
-          <textarea
-            rows={3}
-            aria-label="Ask this meeting"
-            maxLength={800}
-            disabled={!!busy}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder="What did we decide about the launch?"
-          />
+      )}
+      <form
+        className="stack compact"
+        onSubmit={(e) => {
+          e.preventDefault();
+          ask(question);
+        }}
+      >
+        <textarea
+          rows={3}
+          aria-label="Ask this meeting"
+          maxLength={demo ? 300 : 800}
+          disabled={!!busy}
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          placeholder="What did we decide about the launch?"
+        />
+        {!demo && (
           <details>
             <summary>Analysis options</summary>
             <label className="check">
@@ -171,24 +177,24 @@ function Ask({ meeting, demo, run, busy, api, provider, jump }) {
                 </label>
               ))}
           </details>
-          <button
-            className="primary"
-            disabled={
-              !!busy ||
-              !provider ||
-              !question.trim() ||
-              (advanced && !enabled.length)
-            }
-          >
-            <Send />
-            Ask
-          </button>
-          <small>
-            Uses {provider} ·{' '}
-            {advanced ? 'Tool-assisted analysis' : 'Transcript only'}
-          </small>
-        </form>
-      )}
+        )}
+        <button
+          className="primary"
+          disabled={
+            !!busy ||
+            (!demo && !provider) ||
+            !question.trim() ||
+            (advanced && !enabled.length)
+          }
+        >
+          <Send />
+          {demo ? 'Ask live AI' : 'Ask'}
+        </button>
+        <small>
+          Uses {demo ? 'Groq' : provider} ·{' '}
+          {advanced ? 'Tool-assisted analysis' : 'Transcript only'}
+        </small>
+      </form>
       {result && (
         <section className="answer stack compact" aria-live="polite">
           <strong>{result.q}</strong>

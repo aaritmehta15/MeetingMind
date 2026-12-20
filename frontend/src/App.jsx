@@ -13,6 +13,7 @@ import { useAuth, useTheme } from './context/hooks';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import AuthScreen from './components/AuthScreen';
+import Trial from './components/Trial';
 import Workspace from './components/Workspace';
 import Meeting from './components/Meeting';
 import Tasks from './components/Tasks';
@@ -23,9 +24,13 @@ import './workspace.css';
 function AppContent() {
   const { token, authFetch, logout } = useAuth();
   const { isDark, toggleTheme } = useTheme();
-  const [demo, setDemo] = useState(!token && location.hash === '#demo');
+  const [demo, setDemo] = useState(
+    !token && ['#demo', '#try'].includes(location.hash),
+  );
   const [mode, setMode] = useState('');
-  const [page, go] = useState(demo ? 'review' : 'library');
+  const [page, go] = useState(
+    demo ? (location.hash === '#try' ? 'trial' : 'review') : 'library',
+  );
   const [selected, setSelected] = useState(demo ? sample.id : null);
   const [meetings, setMeetings] = useState([]);
   const [tasks, setTasks] = useState([]);
@@ -39,15 +44,23 @@ function AppContent() {
   const [dirty, setDirty] = useState(false);
   const [settings, showSettings] = useState(false);
   const [source, setSource] = useState(null);
-  const meeting = demo ? sample : meetings.find((m) => m.id === selected);
+  const meeting =
+    demo && selected === sample.id
+      ? sample
+      : meetings.find((m) => m.id === selected);
 
   const api = useCallback(
     async (url, body, method = body ? 'POST' : 'GET') => {
-      if (demo || !token) throw Error('Sign in to use your own workspace.');
+      if (!token && !(demo && ['guest/audio', 'guest/minutes'].includes(url)))
+        throw Error('Sign in to use your own workspace.');
       const audio = body instanceof Blob;
-      const res = await authFetch('/api/' + url, {
+      const res = await (demo ? fetch : authFetch)('/api/' + url, {
         method,
-        headers: audio ? { 'Content-Type': 'application/octet-stream' } : {},
+        headers: {
+          'Content-Type': audio
+            ? 'application/octet-stream'
+            : 'application/json',
+        },
         body: audio ? body : JSON.stringify(body),
       });
       const data = await res.json().catch(() => null);
@@ -118,6 +131,26 @@ function AppContent() {
     setSource(line);
     navigate('review');
   }
+  function enterTrial() {
+    setDemo(true);
+    navigate('trial');
+    history.replaceState(null, '', '#try');
+  }
+  async function analyze(text) {
+    const minutes = await api('guest/minutes', { transcript: text });
+    const id = crypto.randomUUID();
+    setMeetings((old) => [
+      {
+        id,
+        text,
+        minutes,
+        title: 'Trial meeting ' + (old.length + 1),
+        created_at: new Date().toISOString().slice(0, -1),
+      },
+      ...old,
+    ]);
+    open(id);
+  }
   function enterDemo() {
     setTasks([]);
     setDemo(true);
@@ -133,6 +166,9 @@ function AppContent() {
     if (demo) {
       history.replaceState(null, '', location.pathname);
       setDemo(false);
+      setMeetings([]);
+      setSelected(null);
+      setDirty(false);
       setTasks([]);
       setMode(login ? 'login' : '');
     } else logout();
@@ -185,6 +221,7 @@ function AppContent() {
         invite={status?.invite}
         offline={status?.offline}
         onDemo={enterDemo}
+        onTrial={enterTrial}
       />
     );
   const props = {
@@ -196,7 +233,7 @@ function AppContent() {
     busy,
     demo,
     provider,
-    meetings: demo ? [sample] : meetings,
+    meetings: demo ? [sample, ...meetings] : meetings,
   };
   const locked = !!busy || recording;
   return (
@@ -206,18 +243,30 @@ function AppContent() {
           <button
             className="brand"
             disabled={locked}
-            onClick={() => navigate(demo ? 'review' : 'library')}
+            onClick={() => (demo ? open(sample.id) : navigate('library'))}
           >
             <AudioLines />
             MeetingMind
           </button>
           <nav className="row">
+            {demo && (
+              <button
+                disabled={locked}
+                className="primary"
+                onClick={enterTrial}
+              >
+                Try live AI
+              </button>
+            )}
             <button
               disabled={locked}
               aria-current={
-                ['library', 'review'].includes(page) ? 'page' : undefined
+                ['library', 'review'].includes(page) &&
+                (!demo || selected === sample.id)
+                  ? 'page'
+                  : undefined
               }
-              onClick={() => navigate(demo ? 'review' : 'library')}
+              onClick={() => (demo ? open(sample.id) : navigate('library'))}
             >
               {demo ? 'Sample meeting' : 'Meetings'}
             </button>
@@ -255,9 +304,13 @@ function AppContent() {
               {isDark ? <Sun /> : <Moon />}
             </button>
             {demo ? (
-              <button className="outline" onClick={() => exit()}>
+              <button
+                className="outline"
+                disabled={locked}
+                onClick={() => exit()}
+              >
                 <X />
-                Exit demo
+                Exit
               </button>
             ) : (
               <button
@@ -313,12 +366,40 @@ function AppContent() {
         {demo && (
           <div className="demo row spread">
             <span>
-              <b>Interactive demo</b> · Fictional meeting with prepared answers.
-              Changes reset on exit.
+              {page === 'review' && meeting?.id === sample.id ? (
+                <>
+                  <b>Prepared sample</b> &middot; Select Try live AI to test your own
+                  meeting.
+                </>
+              ) : (
+                <>
+                  <b>Guest workspace</b> &middot; No sign-up required. Changes reset on
+                  exit.
+                </>
+              )}
             </span>
-            <button className="quiet" onClick={() => exit(true)}>
+            <button
+              className="quiet"
+              disabled={locked}
+              onClick={() => exit(true)}
+            >
               Sign in <ArrowRight />
             </button>
+          </div>
+        )}
+        {demo && meetings.length > 0 && (
+          <div className="row">
+            {meetings.map((m) => (
+              <button
+                key={m.id}
+                className="chip"
+                disabled={locked}
+                aria-pressed={page === 'review' && m.id === selected}
+                onClick={() => open(m.id)}
+              >
+                {m.title}
+              </button>
+            ))}
           </div>
         )}
         {(busy || loading) && (
@@ -332,6 +413,23 @@ function AppContent() {
             <button className="quiet" onClick={() => setError('')}>
               Dismiss
             </button>
+          </div>
+        )}
+        {demo && (
+          <div hidden={page !== 'trial'}>
+            <Trial
+              {...{
+                api,
+                run,
+                busy,
+                recording,
+                setRecording,
+                setDirty,
+                setError,
+                analyze,
+              }}
+              enabled={status?.audio}
+            />
           </div>
         )}
         {!loading && page === 'library' && (

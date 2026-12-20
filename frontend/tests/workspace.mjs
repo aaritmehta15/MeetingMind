@@ -39,7 +39,7 @@ try {
   await p.goto(base);
   await p.getByText('Have an invite?').waitFor();
   await shot('welcome');
-  await click('Try the demo');
+  await click('Explore sample meeting');
   await click('Who sends the invitations?');
   await shot('demo');
   await click('View line 4');
@@ -55,7 +55,7 @@ try {
   await p.locator('#line-4.highlight').waitFor();
   await click('Follow-up');
   await p.getByLabel('Follow-up email').fill('Hello');
-  await click('Exit demo');
+  await click('Exit');
   await p.setViewportSize({ width: 390, height: 844 });
   await shot('mobile');
   await p.goto(base + '/#demo');
@@ -66,7 +66,22 @@ try {
     requests.every((r) => r === 'status'),
     JSON.stringify(requests),
   );
-  await click('Exit demo');
+  await click('Exit');
+  await click('Try live AI');
+  await p
+    .getByLabel('Trial transcript')
+    .fill('Mira: I will send the report by Friday.');
+  await click('Generate live recap');
+  await click('Add task');
+  await p.getByLabel('Ask this meeting').fill('When is it due?');
+  await click('Ask live AI');
+  await click('View line 1');
+  await p.locator('#line-1.highlight').waitFor();
+  assert.equal(requests.filter((r) => r === 'guest/minutes').length, 2);
+  await click('Tasks 1');
+  await click('Complete task');
+  p.once('dialog', (d) => d.accept());
+  await click('Exit');
   await click('Have an invite?');
   await p.getByLabel('Username').fill('screentest');
   await p.getByLabel('Password').fill('sample-pass');
@@ -80,7 +95,9 @@ try {
   await p.getByLabel('I have permission').check();
   await click('Record mic');
   await p.getByText(/Stop ·/).click();
-  await click('Discard audio');
+  await click('Transcribe');
+  await p.waitForFunction(()=>document.querySelector('textarea[placeholder*="Paste"]').value.includes('Friday'));
+  assert(requests.includes('audio'));
   await p
     .getByLabel('Transcript or notes')
     .fill('Mira: I will send the report by Friday.');

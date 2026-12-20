@@ -11,7 +11,14 @@ import {
 import { useAuth } from '../context/hooks';
 import { sample } from '../sample';
 
-export default function AuthScreen({ invite, onDemo, mode, setMode, offline }) {
+export default function AuthScreen({
+  invite,
+  onTrial,
+  onDemo,
+  mode,
+  setMode,
+  offline,
+}) {
   const { login, register } = useAuth();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,15 +78,15 @@ export default function AuthScreen({ invite, onDemo, mode, setMode, offline }) {
             conversation.
           </p>
           <div className="row">
-            <button className="primary large" onClick={onDemo}>
-              Try the demo <ArrowRight />
+            <button className="primary large" onClick={onTrial}>
+              Try live AI <ArrowRight />
             </button>
             <button className="quiet" onClick={() => go('register')}>
               {invite ? 'Have an invite?' : 'Create account'}
               <ChevronRight />
             </button>
           </div>
-          <small>No sign-up needed for the sample meeting.</small>
+          <small>No account needed. Test your own notes or audio.</small>
         </section>
         {mode ? (
           <form className="card stack login" onSubmit={submit}>
@@ -182,7 +189,7 @@ export default function AuthScreen({ invite, onDemo, mode, setMode, offline }) {
               Finish iOS checks <b>Leo</b>
             </div>
             <button className="quiet" onClick={onDemo}>
-              Explore this meeting <ArrowRight />
+              Explore sample meeting <ArrowRight />
             </button>
           </section>
         )}

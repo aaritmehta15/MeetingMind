@@ -1,5 +1,7 @@
 """Bounded audio decoding and timestamped transcription. No permanent audio storage."""
 import os
+import wave
+from guest import reserve
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -17,7 +19,7 @@ MAX_BYTES = 80 * 1024**2
 CHUNK = 600
 
 
-def transcribe(path: Path):
+def transcribe(path: Path, guest=False):
     from groq import Groq, RateLimitError
     try:
         # Restrict demuxers to media containers. Decode one extra second to detect overflow.
@@ -25,7 +27,7 @@ def transcribe(path: Path):
             get_ffmpeg_exe(), "-nostdin", "-v", "error", "-xerror",
             "-protocol_whitelist", "file", "-format_whitelist",
             "wav,mp3,flac,ogg,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,aac",
-            "-threads", "1", "-i", str(path), "-map", "0:a:0", "-t", "7201",
+            "-threads", "1", "-i", str(path), "-map", "0:a:0", "-t", "61" if guest else "7201",
             "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
             "-f", "segment", "-segment_time", str(CHUNK), "-reset_timestamps", "1",
             str(path.parent / "%03d.wav")
@@ -35,7 +37,14 @@ def transcribe(path: Path):
     files = sorted(path.parent.glob("*.wav"))
     if len(files) > 12:
         raise HTTPException(413, "Split recordings longer than two hours.")
-    client = Groq(timeout=100, max_retries=1)
+    if guest:
+        if len(files) != 1:
+            raise HTTPException(422, "Choose a short audio file.")
+        with wave.open(str(files[0])) as wav:
+            if wav.getnframes() > 60 * wav.getframerate():
+                raise HTTPException(413, "Guest recordings must be 60 seconds or shorter.")
+        reserve("audio")
+    client = Groq(timeout=100, max_retries=0 if guest else 1)
     lines = []
     for i, file in enumerate(files):
         try:
@@ -61,6 +70,16 @@ def transcribe(path: Path):
 
 @router.post("/api/audio")
 async def audio_upload(request: Request, user=Depends(get_current_user)):
+    return await receive_audio(request, guest=False)
+
+
+@router.post("/api/guest/audio")
+async def guest_audio(request: Request):
+    return await receive_audio(request, guest=True)
+
+
+async def receive_audio(request: Request, *, guest: bool):
+    max_bytes = 5 * 1024**2 if guest else MAX_BYTES
     if not os.getenv("GROQ_API_KEY"):
         raise HTTPException(503, "Set GROQ_API_KEY to enable transcription.")
     if not slots.acquire(blocking=False):
@@ -70,9 +89,9 @@ async def audio_upload(request: Request, user=Depends(get_current_user)):
             path = Path(folder) / "input"
             with path.open("wb") as stream:
                 async for chunk in request.stream():
-                    if stream.tell() + len(chunk) > MAX_BYTES:
-                        raise HTTPException(413, "Recording exceeds 80 MiB.")
+                    if stream.tell() + len(chunk) > max_bytes:
+                        raise HTTPException(413, "Recording exceeds the upload limit.")
                     stream.write(chunk)
-            return await run_in_threadpool(transcribe, path)
+            return await run_in_threadpool(transcribe, path, guest)
     finally:
         slots.release()

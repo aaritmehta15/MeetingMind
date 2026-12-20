@@ -2,18 +2,24 @@
 
 [![Verify MeetingMind](https://github.com/aaritmehta15/MeetingMind/actions/workflows/verify.yml/badge.svg)](https://github.com/aaritmehta15/MeetingMind/actions/workflows/verify.yml)
 
-**[Try the interactive demo](https://meetingmind-cfsj.onrender.com/#demo)** | [Open MeetingMind](https://meetingmind-cfsj.onrender.com/) | [System design](#how-the-system-works) | [Run locally](#try-it-locally)
+**[Test live AI with your own meeting](https://meetingmind-cfsj.onrender.com/#try)** | [Prepared sample](https://meetingmind-cfsj.onrender.com/#demo) | [Open MeetingMind](https://meetingmind-cfsj.onrender.com/) | [System design](#how-the-system-works) | [Run locally](#try-it-locally)
 
 MeetingMind turns meeting recordings and notes into decisions, tasks and follow-up drafts. Every suggestion in the primary recap links back to a line in the transcript.
 
-### A one-minute tour
+### Test it without signing up
 
-1. Open the demo and select **Who sends the invitations?** in the Atlas launch review.
+Open **Try live AI**, paste a short transcript or record up to one minute of audio, then select **Generate live recap**. Ask your own question and open a citation. Change a name or date, run the recap again and compare. The guest workspace keeps meetings and tasks in the browser until you leave or refresh.
+
+Use non-sensitive data. Groq receives submitted audio and text. Guest requests share a server-side daily budget of 12 recaps or questions and six recordings, resetting at midnight UTC. Failed provider attempts count too. Each text request makes at most two model calls. Set `GUEST_TEXT_DAILY` and `GUEST_AUDIO_DAILY` to lower those limits or use zero to disable either feature. The limits apply to guests across one database, independently of signed-in use. Both use the same provider quota.
+
+### Explore the prepared sample
+
+1. Open the [prepared sample](https://meetingmind-cfsj.onrender.com/#demo) and select **Who sends the invitations?** in the Atlas launch review.
 2. Choose **View line 4** to compare the answer with Nina's words.
 3. In **Recap**, add the task. Open **Tasks**, edit its deadline and follow its source link back to the meeting.
 4. In **Follow-up**, edit the draft and copy it or download your notes.
 
-The demo uses fictional data and prepared answers. It needs no account or model credits and resets when you leave. The hosted workspace requires an invitation for private recordings and live inference. The first request can take a moment while the web service starts.
+The sample buttons use fictional data and prepared answers without model calls. Typing a custom question uses live AI. Sign in with an invited account to save private meetings and use the full analysis tools. The first request can take a moment while the web service starts.
 
 ![Atlas launch review with a cited answer, suggested tasks and an unresolved question](docs/meeting.png)
 
@@ -46,7 +52,7 @@ Copy [.env.example](.env.example) to `.env` if you have no existing configuratio
 python api.py
 ~~~
 
-Open [MeetingMind](http://127.0.0.1:8001), choose **Try the demo** or create an account. Saving notes and managing tasks work without inference. For frontend development run `npm run dev --prefix frontend` alongside the API. Vite proxies API requests to port 8001.
+Open [MeetingMind](http://127.0.0.1:8001), choose **Try live AI** or create an account. Saving notes and managing tasks work without inference. For frontend development run `npm run dev --prefix frontend` alongside the API. Vite proxies API requests to port 8001.
 
 Local storage defaults to SQLite in `app.db`. Set a strong persistent `SECRET_KEY` to keep sessions valid across restarts. Without it a new process signs sessions with a new key. New accounts start empty. Set `ENABLE_DEMO=1` only on an isolated local instance to enable the historical shared demo account.
 

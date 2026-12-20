@@ -54,10 +54,14 @@ supporting the entire claim. Include speaker in quote for first person commitmen
 copy owner and due verbatim from quote or use null. Other fields owner and due must be null.
 When question is present return only concise answer items addressing it directly. If unknown return
 {"items":[]}. Otherwise write minutes with up to 3 summary highlights, final decisions, agreed actions,
-unresolved questions and risks. Kinds: summary, decision, action, question, risk, answer. Avoid duplicates."""
+unresolved questions and risks. Kinds: summary, decision, action, question, risk, answer.
+Read every line, including short approvals. Capture each distinct explicit approval as a decision,
+each commitment as an action, and each unresolved matter as a question. Never repeat these as
+summary items. Keep the quote exactly as written, including capitalization and punctuation."""
 REVIEW = RULES + """Audit these numbered claims against their quotes and surrounding context.
 Return JSON {"keep":[0,2]} containing only zero-based indices of fully supported and relevant claims.
-Drop unsupported details, duplicates, superseded statements, resolved questions, inferred deadlines
+Keep every supported approval, action and open issue even if they share a topic. When two claims
+repeat the same fact, keep the more specific one. Drop unsupported details, superseded statements, resolved questions, inferred deadlines
 or owners and irrelevant answers. Keep distinct facts. For questions, require a direct answer."""
 
 
@@ -75,7 +79,8 @@ def read_parts(source):
         yield part
 
 
-def run_minutes(transcript, request):
+def run_minutes(transcript, request, *, infer=None):
+    infer = infer or call_llm_json
     source = transcript.splitlines()
     if any(len(line) > 12000 for line in source):
         raise HTTPException(422, "Break long paragraphs into shorter lines before analysis.")
@@ -83,7 +88,7 @@ def run_minutes(transcript, request):
     count = 0
     parts = list(read_parts(source))
     for part in parts:
-        draft = call_llm_json(request.provider, EXTRACT, json.dumps({
+        draft = infer(request.provider, EXTRACT, json.dumps({
             "question": request.question, "lines": part
         }, ensure_ascii=False), Draft)
         count += len(draft.items)
@@ -106,7 +111,7 @@ def run_minutes(transcript, request):
                               "claims": dict(enumerate(candidates))}, ensure_ascii=False)
         if len(payload) > 64000:
             raise HTTPException(422, "Too many claims to reconcile. Analyze shorter sections.")
-        review = call_llm_json(request.provider, REVIEW, payload, Review)
+        review = infer(request.provider, REVIEW, payload, Review)
         items = [item for i, item in enumerate(candidates) if i in review.keep]
     return {"items": items, "parts": len(parts), "withheld": count - len(items),
             "provider": request.provider}

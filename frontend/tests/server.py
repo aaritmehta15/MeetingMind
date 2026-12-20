@@ -39,6 +39,15 @@ def verify(folder):
             "owner": "Mira", "due": "Friday",
         }])
 
+    import guest
+    import audio_ingest
+
+    def synthetic_audio(path, guest=False):
+        assert path.stat().st_size > 0
+        return {"text": "Mira: I will send the report by Friday."}
+
+    audio_ingest.transcribe = synthetic_audio
+    guest.infer = reply
     minutes.call_llm_json = reply
 
     with socket.socket() as sock:

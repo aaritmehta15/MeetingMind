@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from contextlib import asynccontextmanager
 
+from guest import router as guest_router
 from audio_ingest import router as audio_router
 from minutes import Minutes, router as minutes_router
 from database import engine, Base, get_db
@@ -72,6 +73,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="MeetingMind", lifespan=lifespan)
 
 app.include_router(audio_router)
+app.include_router(guest_router)
 app.include_router(minutes_router)
 
 class UserCreate(BaseModel):
