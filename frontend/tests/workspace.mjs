@@ -68,7 +68,8 @@ try {
   p.once('dialog', (d) => d.accept());
   await click('Discard draft');
   await click('Home');
-  await p.getByRole('button', { name: /Atlas launch/ }).click();
+  await click('Try demo');
+  assert.equal(new URL(p.url()).hash, '#demo');
   await click('Who sends the invitations?');
   await shot('demo');
   await click('View line 4');
@@ -107,9 +108,14 @@ try {
   for (const width of [320, 768, 1024]) {
     await p.setViewportSize({ width, height: 840 });
     await shot('home-' + width);
+    const button = await p
+      .getByRole('button', { name: 'Try demo' })
+      .boundingBox();
+    assert(button && button.y + button.height < 500);
   }
   await p.setViewportSize({ width: 390, height: 844 });
-  await p.goto(base + '/#demo');
+  await click('Try demo');
+  await p.getByRole('heading', { name: 'Atlas launch review' }).waitFor();
   await p.reload();
   await p.getByText('What’s left to test?').waitFor();
   await shot('mobile-demo');

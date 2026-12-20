@@ -1,5 +1,6 @@
 import {
   Mic,
+  CirclePlay,
   FileUp,
   NotebookPen,
   ArrowRight,
@@ -17,7 +18,7 @@ import {
   Check,
   PencilLine,
 } from 'lucide-react';
-import { day } from '../sample';
+import { day, sample } from '../sample';
 
 const choices = [
   ['record', Mic, 'Record meeting', 'Capture live audio'],
@@ -144,6 +145,17 @@ export default function Home({
                 ? 'Your meeting draft is ready when you are.'
                 : 'How would you like to capture your meeting?'}
             </p>
+            <button
+              className="primary tryDemo"
+              disabled={locked}
+              onClick={() =>
+                demo
+                  ? open(sample.id)
+                  : window.open('/#demo', '_blank', 'noopener,noreferrer')
+              }
+            >
+              <CirclePlay /> Try demo
+            </button>
           </div>
         </div>
         <div className="choicesRow">

@@ -2,7 +2,7 @@
 
 [![Verify MeetingMind](https://github.com/aaritmehta15/MeetingMind/actions/workflows/verify.yml/badge.svg)](https://github.com/aaritmehta15/MeetingMind/actions/workflows/verify.yml)
 
-**[Open MeetingMind](https://meetingmind-cfsj.onrender.com/)** | [Start a meeting](https://meetingmind-cfsj.onrender.com/#new) | [Sample meetings](https://meetingmind-cfsj.onrender.com/#meetings) | [System design](#how-the-system-works) | [Run locally](#try-it-locally)
+**[Open MeetingMind](https://meetingmind-cfsj.onrender.com/)** | [Try demo](https://meetingmind-cfsj.onrender.com/#demo) | [Start a meeting](https://meetingmind-cfsj.onrender.com/#new) | [Sample meetings](https://meetingmind-cfsj.onrender.com/#meetings) | [System design](#how-the-system-works) | [Run locally](#try-it-locally)
 
 MeetingMind turns recordings and notes into decisions, tasks and follow-up drafts. Every suggestion in the main recap links back to a transcript line. Ask what changed, check the original conversation and decide what to do next.
 
