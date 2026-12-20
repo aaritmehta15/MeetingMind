@@ -35,7 +35,7 @@ function AppContent() {
   useEffect(() => {
     fetch('/api/status').then(r => r.json()).then(data => {
       setStatus(data);
-      setProvider(data.default_provider);
+      setProvider(data.providers.includes(data.default_provider) ? data.default_provider : data.providers[0] || "");
     }).catch(() => setError('Cannot reach the server.'));
     if (token) refresh();
   }, [token]);
@@ -49,7 +49,7 @@ function AppContent() {
         <button key={key} aria-current={key===tab ? 'page' : undefined} onClick={()=>setTab(key)}>{label}</button>)}</nav>
       <div>
         <select aria-label="AI provider" value={provider} onChange={e=>setProvider(e.target.value)}>
-          <option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Ollama</option>
+          {status?.providers?.map(name=><option key={name} value={name}>{name[0].toUpperCase()+name.slice(1)}</option>)}
         </select>
         <button aria-label="Feature guide" onClick={()=>setGuide('studio')}><CircleHelp/></button>
         <button aria-label="Toggle theme" onClick={toggleTheme}>{isDark ? <Sun/> : <Moon/>}</button>

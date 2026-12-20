@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: meetingmind
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-web.txt && npm ci --prefix frontend && npm run build --prefix frontend
+    startCommand: uvicorn api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.11"
+      - key: NODE_VERSION
+        value: "24.20.0"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: INVITE_CODE
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: LLM_PROVIDER
+        value: groq
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"

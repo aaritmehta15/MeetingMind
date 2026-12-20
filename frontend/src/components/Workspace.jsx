@@ -5,7 +5,7 @@ import Capture from './Capture';
 
 const groups = {summary:'Highlights',decision:'Decisions',action:'Action items',risk:'Risks',question:'Open questions'};
 const sample = 'Ada: We approved the second design.\nSam: I will send the mockups by Friday.\nAda: Who will handle the launch review?';
-const describe = item => [item.owner,item.text].filter(Boolean).join(' — ');
+const describe = item => item.owner && item.text.startsWith(item.owner+" ") ? item.text : [item.owner,item.text].filter(Boolean).join(' — ');
 const post = body=>({method:'POST',body:JSON.stringify(body)});
 
 function Evidence({item,meeting}) {
@@ -148,7 +148,7 @@ export default function Workspace({userMeetings,fetchUserMeetings,provider,statu
         </div>
         {minutes && <div className="mm-card">
           <h2>Meeting minutes</h2>
-          <p>{minutes.provider} · {minutes.parts} sections read · {minutes.withheld} suggestions withheld. Check the cited lines before sharing.</p>
+          <p>{minutes.provider} · {minutes.parts} {minutes.parts===1?"section":"sections"} read · {minutes.withheld} suggestions withheld. Check the cited lines before sharing.</p>
           {!items.length && <p>No supported findings. Review the transcript or retry.</p>}
           {Object.entries(groups).map(([kind,label])=>{
             const rows=items.filter(x=>x.kind===kind);

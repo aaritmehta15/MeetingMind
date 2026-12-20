@@ -216,7 +216,7 @@ export default function ExtractionStudio({ userMeetings, provider, fetchUserMeet
       return `Subject: Action Required: Tasks from ${title}\n\nTeam,\n\nPlease see the quote-backed action items from our recent meeting:\n\n🚀 Action Items:\n${actions || '• No action items recorded.'}\n\nPlease update your status as tasks are completed.\n\nThanks,\nMeetingMind`;
     }
     else if (type === 'client') {
-      return `Subject: Following up on our meeting: ${title}\n\nHi [Client Name],\n\nIt was great speaking today. Here is a brief recap of our discussion:\n\nOverview:\n${result.summary}\n\nDecisions made:\n${decisions || '• We agreed to review the outstanding items offline.'}\n\nOur next steps:\n${actions || '• We will reach out shortly with further updates.'}\n\nBest regards,\n[Your Name]`;
+      return `Subject: Following up on our meeting: ${title}\n\nHi [Client Name],\n\nIt was great speaking today. Here is a brief recap of our discussion:\n\nOverview:\n${result.summary}\n\nDecisions made:\n${decisions || '• No supported decisions found.'}\n\nOur next steps:\n${actions || '• No supported actions found.'}\n\nBest regards,\n[Your Name]`;
     }
     return '';
   };

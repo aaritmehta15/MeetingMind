@@ -111,7 +111,7 @@ def _call_gemini(system_prompt: str, user_message: str) -> str:
     from google.genai import types
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     resp = client.models.generate_content(
         model=model,
@@ -134,7 +134,7 @@ def _call_gemini_json(system_prompt: str, user_message: str) -> str:
     from google.genai import types
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     resp = client.models.generate_content(
         model=model,
@@ -200,6 +200,8 @@ def _resolve_provider(provider: str | None) -> str:
 
 
 def _validate_provider(provider: str) -> None:
+    if provider == "ollama" and os.getenv("RENDER"):
+        raise RuntimeError("Local Ollama is unavailable on Render")
     if provider not in _PROVIDERS:
         raise RuntimeError(
             f"Unknown LLM provider '{provider}'. "

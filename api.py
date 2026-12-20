@@ -92,13 +92,13 @@ class MeetingCreate(BaseModel):
     transcript_text: str = Field(min_length=1, max_length=120000, pattern=r"\S")
 
 class TaskCreate(BaseModel):
-    description: str
-    deadline: str | None = None
+    description: str = Field(min_length=1, max_length=500)
+    deadline: str | None = Field(default=None, max_length=255)
 
 class TaskUpdate(BaseModel):
     description: str | None = None
     deadline: str | None = None
-    done: int | None = None
+    done: int | None = Field(default=None, ge=0, le=1)
 
 class MeetingRename(BaseModel):
     title: str
@@ -145,11 +145,13 @@ def health_check():
 def get_status():
     return {
         "status": "online",
+        "providers": [name for name, key in (("groq", "GROQ_API_KEY"), ("gemini", "GEMINI_API_KEY"))
+                      if os.getenv(key)] + ([] if os.getenv("RENDER") else ["ollama"]),
         "audio": bool(os.getenv("GROQ_API_KEY")),
         "invite": bool(os.getenv("INVITE_CODE")),
         "default_provider": os.getenv("LLM_PROVIDER", "groq"),
         "groq_model": os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b"),
-        "gemini_model": os.getenv("GEMINI_MODEL", "gemini-2.0-flash"),
+        "gemini_model": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
         "embedding_model": "MiniLM when installed, otherwise hashed tokens (384-dim)",
         "vector_engine": "FAISS-CPU IndexFlatIP (Cosine Similarity)",
         "citation_guard": "Verbatim Substring Validation (Citation-Verified)"
@@ -267,7 +269,7 @@ def update_task(task_id: int, task_data: TaskUpdate, current_user: User = Depend
     
     if task_data.description is not None:
         task.description = task_data.description
-    if task_data.deadline is not None:
+    if "deadline" in task_data.model_fields_set:
         task.deadline = task_data.deadline
     if task_data.done is not None:
         task.done = task_data.done

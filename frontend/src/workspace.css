@@ -58,3 +58,5 @@
 .mm-login h1{margin:24px 0 12px}
 .mm-item{flex-wrap:wrap}
 }
+
+[data-theme=light] .mm h3,[data-theme=light] .mm-bar [aria-current=page],[data-theme=light] .mm-library [aria-current=page]{color:#08685f!important}
