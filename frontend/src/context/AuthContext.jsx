@@ -22,6 +22,7 @@ export function AuthProvider({ children }) {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'Login failed');
+    history.replaceState(null, '', location.pathname);
     setToken(data.access_token);
   };
 
@@ -33,6 +34,7 @@ export function AuthProvider({ children }) {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'Registration failed');
+    history.replaceState(null, '', location.pathname);
     setToken(data.access_token);
   };
 

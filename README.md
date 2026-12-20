@@ -6,7 +6,9 @@
 
 MeetingMind turns recordings and notes into decisions, tasks and follow-up drafts. Every suggestion in the main recap links back to a transcript line. Ask what changed, check the original conversation and decide what to do next.
 
-[![MeetingMind home with recording, file import and note capture](docs/home.png)](https://meetingmind-cfsj.onrender.com/)
+[![MeetingMind sign-in screen with direct access to the interactive demo](docs/home.png)](https://meetingmind-cfsj.onrender.com/)
+
+Choose **Try demo** on the sign-in or registration screen to open the Atlas launch review without an account. **Continue as guest** lets you bring your own notes or recording. To keep meetings and tasks between visits, sign in or create an account with an invitation.
 
 ## From a conversation to a follow-up
 

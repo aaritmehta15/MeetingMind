@@ -75,13 +75,12 @@ export default function Library({
                     </small>
                   )}
                   <div className="meetingList">
-                    {rows.map((m, i) => (
+                    {rows.map((m) => (
                       <MeetingRow
                         key={m.id}
                         meeting={m}
                         open={open}
                         busy={busy}
-                        index={i}
                       />
                     ))}
                   </div>

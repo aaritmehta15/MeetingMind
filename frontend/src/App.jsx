@@ -13,7 +13,7 @@ import {
 import { useAuth, useTheme } from './context/hooks';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
-import AuthScreen from './components/AuthScreen';
+import AuthScreen, { Entrance } from './components/AuthScreen';
 import Home from './components/Home';
 import { Journey } from './components/Journey';
 import '@fontsource-variable/dm-sans/index.css';
@@ -24,6 +24,7 @@ import Library from './components/Library';
 import { sample } from './sample';
 import './workspace.css';
 import './journey.css';
+import './entrance.css';
 import { Explorer } from './components/Demos';
 import { scenarios } from './scenarios';
 
@@ -41,7 +42,8 @@ function AppContent() {
       '#try': 'new',
       '#new': 'new',
       '#demo': 'review',
-    }[location.hash] || 'home',
+      '#guest': 'home',
+    }[location.hash] || (token ? 'home' : 'welcome'),
   );
   useEffect(() => {
     if (!history.state)
@@ -169,6 +171,7 @@ function AppContent() {
       if (remember) {
         const hash = demo
           ? {
+              home: '#guest',
               library: '#meetings',
               new: '#new',
               review: id === sample.id ? '#demo' : '#review',
@@ -196,6 +199,10 @@ function AppContent() {
       if (
         state &&
         state.demo === demo &&
+        !(
+          state.next === 'welcome' &&
+          (dirty || tasks.length || meetings.length || token)
+        ) &&
         (!['review', 'done'].includes(state.next) ||
           meetings.some((m) => m.id === state.id) ||
           (demo &&
@@ -207,7 +214,7 @@ function AppContent() {
     };
     window.addEventListener('popstate', back);
     return () => window.removeEventListener('popstate', back);
-  }, [demo, meetings, busy, recording, navigate]);
+  }, [demo, meetings, busy, recording, navigate, dirty, tasks, token]);
   function open(id, line = null, tab = 'recap') {
     navigate('review', id, line, tab);
   }
@@ -223,8 +230,8 @@ function AppContent() {
       )
     )
       return;
-    history.replaceState(null, '', location.pathname);
     if (token) {
+      history.replaceState(null, '', location.pathname);
       setTasks([]);
       setMeetings([]);
       setDrafts({});
@@ -320,15 +327,22 @@ function AppContent() {
     initialTab,
   };
   const locked = !!busy || recording;
+  const access = {
+    invite: status?.invite,
+    offline: status?.offline,
+    tryDemo: () => open(sample.id),
+  };
+  if (page === 'welcome' && !token)
+    return (
+      <Entrance
+        {...access}
+        guest={() => navigate('home')}
+        library={() => navigate('library')}
+      />
+    );
   return (
     <>
-      {mode && (
-        <AuthScreen
-          {...{ mode, setMode }}
-          invite={status?.invite}
-          offline={status?.offline}
-        />
-      )}
+      {mode && <AuthScreen {...{ mode, setMode }} {...access} />}
       <header className="appbar">
         <div className="wrap bar">
           <button
@@ -394,7 +408,7 @@ function AppContent() {
                     disabled={locked}
                     onClick={() => authenticate('register')}
                   >
-                    {status?.invite ? 'Have an invite?' : 'Create account'}
+                    Create account
                   </button>
                 )}
                 <button
@@ -404,7 +418,7 @@ function AppContent() {
                 >
                   {token ? 'My workspace' : 'Sign in'}
                 </button>
-                {(!!meetings.length || !!tasks.length || dirty) && (
+                {!token && (
                   <button
                     className="icon"
                     title="Exit guest workspace"

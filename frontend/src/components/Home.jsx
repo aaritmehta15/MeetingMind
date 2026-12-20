@@ -1,20 +1,12 @@
 import {
   Mic,
-  CirclePlay,
+  ArrowUpRight,
   FileUp,
   NotebookPen,
   ArrowRight,
-  CalendarDays,
   ChevronRight,
-  Rocket,
-  Cloud,
-  ShieldCheck,
-  BatteryCharging,
-  Handshake,
-  Sparkles,
   AudioLines,
   ListChecks,
-  Megaphone,
   Check,
   PencilLine,
 } from 'lucide-react';
@@ -25,17 +17,6 @@ const choices = [
   ['upload', FileUp, 'Import file', 'Audio or transcript'],
   ['notes', NotebookPen, 'Write notes', 'Type or paste text'],
 ];
-const symbols = {
-  sample: Rocket,
-  'case-01': Cloud,
-  'case-02': Megaphone,
-  'case-03': ShieldCheck,
-  'case-04': Handshake,
-  'case-05': Sparkles,
-  'case-06': BatteryCharging,
-  'case-07': BatteryCharging,
-};
-
 function Participants({ text }) {
   const speakers = [
     ...new Set(
@@ -58,8 +39,8 @@ function Participants({ text }) {
       aria-label={speakers.join(', ')}
       title={speakers.join(', ')}
     >
-      {speakers.slice(0, 3).map((name, i) => (
-        <span key={name} className={'person hue' + i}>
+      {speakers.slice(0, 3).map((name) => (
+        <span key={name} className="person">
           {name
             .split(/\s+/)
             .slice(0, 2)
@@ -75,15 +56,12 @@ function Participants({ text }) {
   );
 }
 
-export function MeetingRow({ meeting: m, open, busy, index }) {
-  const Icon = symbols[m.id] || AudioLines;
+export function MeetingRow({ meeting: m, open, busy }) {
   const actions =
     m.minutes?.items.filter((item) => item.kind === 'action').length || 0;
   return (
     <button className="meetingRow" disabled={!!busy} onClick={() => open(m.id)}>
-      <span className={'stamp hue' + (index % 4)}>
-        <Icon />
-      </span>
+      <AudioLines />
       <span className="rowName">
         <strong>{m.title}</strong>
         <small>{day(m)}</small>
@@ -118,45 +96,36 @@ export default function Home({
   signedIn,
 }) {
   const now = new Date();
-  const hour = now.getHours();
-  const own = meetings.filter((m) => !symbols[m.id]);
+
+  const own = meetings.filter((m) => m.id !== sample.id && !m.query);
   const showSamples = !own.length;
   const visible = showSamples ? meetings : own;
   const pending = tasks.filter((t) => !t.done);
   return (
     <div className="home">
       <section className="welcome">
-        <div className="scene">
-          <div className="welcomeCopy">
-            <div className="today">
-              <CalendarDays />
+        <div className="row spread dashboardTitle">
+          <div>
+            <p>
               {now.toLocaleDateString('en-US', {
                 weekday: 'long',
                 month: 'long',
                 day: 'numeric',
               })}
-            </div>
-            <h1>
-              Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}
-              <span>.</span>
-            </h1>
-            <p>
-              {dirty
-                ? 'Your meeting draft is ready when you are.'
-                : 'How would you like to capture your meeting?'}
             </p>
-            <button
-              className="primary tryDemo"
-              disabled={locked}
-              onClick={() =>
-                demo
-                  ? open(sample.id)
-                  : window.open('/#demo', '_blank', 'noopener,noreferrer')
-              }
-            >
-              <CirclePlay /> Try demo
-            </button>
+            <h1>{demo ? 'Guest workspace' : 'My workspace'}</h1>
           </div>
+          <button
+            className="outline"
+            disabled={locked}
+            onClick={() =>
+              demo
+                ? open(sample.id)
+                : window.open('/#demo', '_blank', 'noopener,noreferrer')
+            }
+          >
+            Try demo {demo ? <ArrowRight /> : <ArrowUpRight />}
+          </button>
         </div>
         <div className="choicesRow">
           {dirty ? (
@@ -165,9 +134,7 @@ export default function Home({
               disabled={locked}
               onClick={() => create()}
             >
-              <span className="stamp hue0">
-                <PencilLine />
-              </span>
+              <PencilLine />
               <span>
                 <strong>Resume your meeting</strong>
                 <small>Continue where you left off</small>
@@ -175,16 +142,14 @@ export default function Home({
               <ArrowRight />
             </button>
           ) : (
-            choices.map(([key, Icon, name, copy], i) => (
+            choices.map(([key, Icon, name, copy]) => (
               <button
                 key={key}
                 className="launch"
                 disabled={locked}
                 onClick={() => create(key)}
               >
-                <span className={'stamp hue' + i}>
-                  <Icon />
-                </span>
+                <Icon />
                 <span>
                   <strong>{name}</strong>
                   <small>{copy}</small>
@@ -232,16 +197,15 @@ export default function Home({
           </div>
           {visible.length ? (
             <div className="meetingList">
-              {visible.slice(0, 3).map((m, i) => (
-                <MeetingRow key={m.id} meeting={m} open={open} index={i} />
+              {visible.slice(0, 5).map((m) => (
+                <MeetingRow key={m.id} meeting={m} open={open} />
               ))}
             </div>
           ) : (
             <div className="card stack">
-              <strong>Ready for your first conversation?</strong>
+              <strong>No saved meetings yet</strong>
               <p>
-                Use a meeting agenda to plan the conversation. Saved meetings
-                and their next steps will appear here.
+                Start with an agenda, or bring notes from a past conversation.
               </p>
               <button className="outline" onClick={() => create('notes')}>
                 {dirty ? 'Resume meeting' : 'Plan a meeting'} <ArrowRight />

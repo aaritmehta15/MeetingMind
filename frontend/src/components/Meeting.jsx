@@ -16,7 +16,8 @@ import {
   Plus,
   Search,
   Send,
-  Sparkles,
+  MessageCircle,
+  NotebookPen,
   Trash2,
 } from 'lucide-react';
 import { day, describe, examples } from '../sample';
@@ -127,9 +128,9 @@ function Ask({ meeting, demo, run, busy, api, provider, jump }) {
     }
   }
   return (
-    <aside className="card stack ask">
+    <aside id="questions" tabIndex={-1} className="card stack ask">
       <h2>
-        <Sparkles />
+        <MessageCircle />
         Ask this meeting
       </h2>
       <p>
@@ -559,6 +560,15 @@ export default function Meeting(props) {
             {items.filter((x) => x.kind === 'action').length} next step
             {items.filter((x) => x.kind === 'action').length === 1 ? '' : 's'}
           </p>
+          {tab !== 'follow' && (
+            <button
+              className="mobileAsk outline"
+              onClick={() => document.getElementById('questions')?.focus()}
+            >
+              <MessageCircle />
+              Ask a question
+            </button>
+          )}
           {!demo && (
             <div className="row">
               <button
@@ -610,12 +620,7 @@ export default function Meeting(props) {
           )}
         </div>
       </div>
-      <div
-        className={
-          'columns ' +
-          (tab === 'recap' && meeting.id === 'sample' ? '' : 'content-first')
-        }
-      >
+      <div className="columns reviewLayout">
         <article className="card meetingBody">
           {tab !== 'follow' && (
             <nav className="tabs row">
@@ -731,7 +736,7 @@ export default function Meeting(props) {
                         });
                     }}
                   >
-                    <Sparkles />
+                    <NotebookPen />
                     {meeting.minutes ? 'Regenerate' : 'Create recap'}
                   </button>
                   <small>

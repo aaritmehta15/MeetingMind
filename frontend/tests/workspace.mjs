@@ -14,6 +14,7 @@ const browser = await chromium.launch({
 const p = await browser.newPage({
   viewport: { width: 1360, height: 900 },
   colorScheme: 'light',
+  reducedMotion: 'reduce',
 });
 p.setDefaultTimeout(7500);
 const errors = [];
@@ -27,7 +28,7 @@ const launch = (key) => p.locator('.launch').filter({ hasText: key }).click();
 const leave = async () => {
   p.once('dialog', (dialog) => dialog.accept());
   await click('Exit');
-  await p.locator('.scene').waitFor();
+  await p.locator('.entrance').waitFor();
 };
 const shot = async (name) => {
   await p.evaluate(() => document.fonts.ready);
@@ -44,12 +45,30 @@ const shot = async (name) => {
 };
 try {
   await p.goto(base);
-  await p.getByText('Have an invite?').waitFor();
+  await p.getByRole('heading', { name: 'Sign in' }).waitFor();
   await shot('welcome');
+  await click('Toggle theme');
+  await shot('dark-entry');
+  await click('Toggle theme');
+  await click('Browse sample meetings');
+  await p.getByRole('heading', { name: 'Sample meetings' }).waitFor();
+  await p.goBack();
+  await p.locator('.entrance').waitFor();
   assert.doesNotMatch(
     await p.locator('body').innerText(),
     /test a feature|test parent-child|demo library|explore all demos|try live ai/i,
   );
+  await click('Create account');
+  await p.getByLabel('Invite code').waitFor();
+  await shot('signup');
+  await click('Try demo');
+  await p.getByRole('heading', { name: 'Atlas launch review' }).waitFor();
+  await p.goBack();
+  await click('Continue as guest');
+  await shot('guest');
+  await click('Sign in');
+  await p.getByRole('dialog').getByRole('button', { name: 'Try demo' }).click();
+  await click('Home');
   await launch('Import file');
   await p.locator('input[type=file]').setInputFiles({
     name: 'notes.txt',
@@ -119,6 +138,12 @@ try {
   await p.reload();
   await p.getByText('What’s left to test?').waitFor();
   await shot('mobile-demo');
+  await click('Ask a question');
+  assert(
+    await p
+      .locator('#questions')
+      .evaluate((el) => el === document.activeElement),
+  );
   assert(
     requests.every((r) => r === 'status'),
     JSON.stringify(requests),
@@ -213,6 +238,7 @@ try {
   await p.getByText(/Meeting totals/).waitFor();
   assert.equal(requests.filter((r) => r === 'guest/agent').length, 1);
   await leave();
+  await click('Continue as guest');
   await launch('Write notes');
   await p.getByLabel('Meeting title').fill('Budget follow-up');
   await p.getByLabel('Transcript or notes').fill('Jo: Prepare the estimate');
@@ -243,6 +269,7 @@ try {
     ),
   );
   await leave();
+  await click('Continue as guest');
   await launch('Write notes');
   await p
     .getByLabel('Transcript or notes')
@@ -257,16 +284,23 @@ try {
   await click('Tasks 1');
   await click('Complete task');
   await leave();
-  await click('Sign in');
-  await click('Create an account');
+  await click('Create account');
+  await shot('mobile-signup');
   await p.getByLabel('Username').fill('screentest');
-  await p.getByLabel('Password').fill('sample-pass');
+  await p.getByLabel('Password', { exact: true }).fill('sample-pass');
   await p.getByLabel('Invite code').fill('invalid-test-invite');
   await click('Create account');
   await p.getByRole('alert').waitFor();
   await p.getByLabel('Invite code').fill('test-invite');
   await click('Create account');
-  await p.getByRole('dialog').waitFor({ state: 'hidden' });
+  await p.getByText('My workspace', { exact: true }).waitFor();
+  await shot('private-home');
+  const newTab = p.waitForEvent('popup');
+  await click('Try demo');
+  const atlas = await newTab;
+  await atlas.getByRole('heading', { name: 'Atlas launch review' }).waitFor();
+  await atlas.close();
+  await p.getByText('My workspace', { exact: true }).waitFor();
   await launch('Record meeting');
   await p.getByLabel('Meeting title').fill('Mobile review');
   await p.getByLabel('I have permission').check();
@@ -311,6 +345,20 @@ try {
   await click('Save changes');
   await p.locator('.task').getByText('Send final report').waitFor();
   await shot('tasks');
+  p.once('dialog', (d) => d.accept());
+  await click('Settings');
+  await click('Sign out');
+  await p.locator('.entrance').waitFor();
+  await click('Try demo');
+  await click('Sign in');
+  const dialog = p.getByRole('dialog');
+  await dialog.getByLabel('Username').fill('screentest');
+  await dialog.getByLabel('Password', { exact: true }).fill('sample-pass');
+  await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await p.getByText('My workspace', { exact: true }).waitFor();
+  await p.getByRole('button', { name: /Mobile review/ }).waitFor();
+  assert.equal(await p.getByText('Atlas launch review').count(), 0);
+  assert.equal(new URL(p.url()).hash, '');
   assert.deepEqual(errors, []);
   console.log('PASS');
 } catch (e) {
